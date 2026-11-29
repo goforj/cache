@@ -30,7 +30,7 @@
 <a id="installation"></a>
 
 ```sh
-go get github.com/goforj/cache@latest
+go get github.com/goforj/cache
 ```
 
 <!-- quick-start:embed:start -->
@@ -136,13 +136,13 @@ Memory, file, and null are included in the root module. Install only the additio
 | <a href="#driver-config-mysqlcache"><img src="https://img.shields.io/badge/mysql-4479A1?logo=mysql&logoColor=white" alt="MySQL"></a> | Shared SQL cache backed by MySQL. Requires access to a cache table. |
 
 ```sh
-go get github.com/goforj/cache/driver/rediscache@latest
-go get github.com/goforj/cache/driver/memcachedcache@latest
-go get github.com/goforj/cache/driver/natscache@latest
-go get github.com/goforj/cache/driver/dynamocache@latest
-go get github.com/goforj/cache/driver/sqlitecache@latest
-go get github.com/goforj/cache/driver/postgrescache@latest
-go get github.com/goforj/cache/driver/mysqlcache@latest
+go get github.com/goforj/cache/driver/rediscache
+go get github.com/goforj/cache/driver/memcachedcache
+go get github.com/goforj/cache/driver/natscache
+go get github.com/goforj/cache/driver/dynamocache
+go get github.com/goforj/cache/driver/sqlitecache
+go get github.com/goforj/cache/driver/postgrescache
+go get github.com/goforj/cache/driver/mysqlcache
 ```
 
 <a id="driver-constructor-quick-examples"></a>
