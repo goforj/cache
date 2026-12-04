@@ -70,7 +70,7 @@ func run() error {
 	return os.WriteFile(readmePath, []byte(out), 0o644)
 }
 
-// embedQuickStart keeps each README code block identical to its runnable program.
+// embedQuickStart renders a runnable program without its test output labels.
 func embedQuickStart(readme, marker, source string) (string, error) {
 	start := "<!-- " + marker + ":embed:start -->"
 	end := "<!-- " + marker + ":embed:end -->"
@@ -79,7 +79,13 @@ func embedQuickStart(readme, marker, source string) (string, error) {
 	if !ok || !closed {
 		return "", fmt.Errorf("%s markers are missing or out of order", marker)
 	}
-	return before + start + "\n\n```go\n" + strings.TrimSpace(source) + "\n```\n\n" + end + after, nil
+	lines := strings.Split(source, "\n")
+	for i, line := range lines {
+		if strings.HasPrefix(strings.TrimSpace(line), "// Output: ") {
+			lines[i] = strings.Replace(line, "// Output: ", "// ", 1)
+		}
+	}
+	return before + start + "\n\n```go\n" + strings.TrimSpace(strings.Join(lines, "\n")) + "\n```\n\n" + end + after, nil
 }
 
 //

@@ -782,7 +782,7 @@ func (c *Cache) decrement(ctx context.Context, key string, delta int64, ttl time
 //	c := cache.NewCache(cache.NewMemoryStore(ctx))
 //	res, err := c.RateLimit("rl:api:ip:1.2.3.4", 100, time.Minute)
 //	fmt.Println(err == nil, res.Allowed, res.Count, res.Remaining, !res.ResetAt.IsZero())
-//	// Output: true true 1 99 true
+//	// true true 1 99 true
 func (c *Cache) RateLimit(key string, limit int64, window time.Duration) (RateLimitStatus, error) {
 	return c.rateLimit(c.context(), key, limit, window)
 }

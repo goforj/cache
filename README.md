@@ -68,7 +68,7 @@ func main() {
 	}
 
 	fmt.Printf("Desk lamp costs %d cents\n", price)
-	// Output: Desk lamp costs 4900 cents
+	// Desk lamp costs 4900 cents
 }
 ```
 
@@ -107,7 +107,7 @@ func main() {
 		log.Fatalf("read stock: found=%t, error=%v", found, err)
 	}
 	fmt.Printf("Cached stock: %d\n", stock)
-	// Output: Cached stock: 12
+	// Cached stock: 12
 
 	// Delete the entry and verify the next read misses.
 	if err := c.Delete(key); err != nil {
@@ -118,7 +118,7 @@ func main() {
 		log.Fatal(err)
 	}
 	fmt.Printf("Cached after delete: %t\n", found)
-	// Output: Cached after delete: false
+	// Cached after delete: false
 }
 ```
 
@@ -970,7 +970,7 @@ ctx := context.Background()
 c := cache.NewCache(cache.NewMemoryStore(ctx))
 res, err := c.RateLimit("rl:api:ip:1.2.3.4", 100, time.Minute)
 fmt.Println(err == nil, res.Allowed, res.Count, res.Remaining, !res.ResetAt.IsZero())
-// Output: true true 1 99 true
+// true true 1 99 true
 ```
 
 ## Read Through
