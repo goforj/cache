@@ -34,11 +34,11 @@ func TestCacheRememberCachesValue(t *testing.T) {
 		return []byte("alpha"), nil
 	}
 
-	first, err := repo.WithContext(ctx).rememberBytes(ctx, "k", time.Minute, fn)
+	first, err := repo.rememberBytes(ctx, "k", time.Minute, fn)
 	if err != nil {
 		t.Fatalf("remember failed: %v", err)
 	}
-	second, err := repo.WithContext(ctx).rememberBytes(ctx, "k", time.Minute, fn)
+	second, err := repo.rememberBytes(ctx, "k", time.Minute, fn)
 	if err != nil {
 		t.Fatalf("remember failed: %v", err)
 	}
@@ -56,7 +56,7 @@ func TestRememberValueTyped(t *testing.T) {
 	type profile struct{ Name string }
 	c := NewCache(newMemoryStore(0, 0))
 
-	val, err := Remember[profile](c, "p", time.Minute, func() (profile, error) {
+	val, err := Remember[profile](context.Background(), c, "p", time.Minute, func() (profile, error) {
 		return profile{Name: "Ada"}, nil
 	})
 	if err != nil || val.Name != "Ada" {
@@ -64,7 +64,7 @@ func TestRememberValueTyped(t *testing.T) {
 	}
 
 	// ensure cached
-	val, err = Remember[profile](c, "p", time.Minute, func() (profile, error) {
+	val, err = Remember[profile](context.Background(), c, "p", time.Minute, func() (profile, error) {
 		return profile{Name: "Other"}, nil
 	})
 	if err != nil || val.Name != "Ada" {
@@ -78,7 +78,7 @@ func TestCacheRememberJSON(t *testing.T) {
 	ctx := context.Background()
 
 	calls := 0
-	value, err := Remember[testPayload](repo.WithContext(ctx), "json", time.Minute, func() (testPayload, error) {
+	value, err := Remember[testPayload](ctx, repo, "json", time.Minute, func() (testPayload, error) {
 		calls++
 		return testPayload{Name: "cache"}, nil
 	})
@@ -89,7 +89,7 @@ func TestCacheRememberJSON(t *testing.T) {
 		t.Fatalf("unexpected payload: %+v", value)
 	}
 
-	value, err = Remember[testPayload](repo.WithContext(ctx), "json", time.Minute, func() (testPayload, error) {
+	value, err = Remember[testPayload](ctx, repo, "json", time.Minute, func() (testPayload, error) {
 		calls++
 		return testPayload{Name: "again"}, nil
 	})
@@ -109,10 +109,10 @@ func TestCacheGetSetJSON(t *testing.T) {
 	repo := NewCache(newMemoryStore(0, 0))
 	ctx := context.Background()
 
-	if err := SetJSON(repo.WithContext(ctx), "u", testPayload{Name: "alex"}, time.Minute); err != nil {
+	if err := SetJSON(ctx, repo, "u", testPayload{Name: "alex"}, time.Minute); err != nil {
 		t.Fatalf("set json failed: %v", err)
 	}
-	got, ok, err := GetJSON[testPayload](repo.WithContext(ctx), "u")
+	got, ok, err := GetJSON[testPayload](ctx, repo, "u")
 	if err != nil {
 		t.Fatalf("get json failed: %v", err)
 	}
@@ -126,14 +126,14 @@ func TestCacheAddIncrementDecrementAndPull(t *testing.T) {
 	repo := NewCache(newMemoryStore(0, 0))
 	ctx := context.Background()
 
-	created, err := repo.WithContext(ctx).Add("add", []byte("x"), time.Minute)
+	created, err := repo.Add(ctx, "add", []byte("x"), time.Minute)
 	if err != nil {
 		t.Fatalf("add failed: %v", err)
 	}
 	if !created {
 		t.Fatalf("expected first add to create key")
 	}
-	created, err = repo.WithContext(ctx).Add("add", []byte("y"), time.Minute)
+	created, err = repo.Add(ctx, "add", []byte("y"), time.Minute)
 	if err != nil {
 		t.Fatalf("second add failed: %v", err)
 	}
@@ -141,14 +141,14 @@ func TestCacheAddIncrementDecrementAndPull(t *testing.T) {
 		t.Fatalf("expected second add to be ignored")
 	}
 
-	value, err := repo.WithContext(ctx).Increment("counter", 3, time.Minute)
+	value, err := repo.Increment(ctx, "counter", 3, time.Minute)
 	if err != nil {
 		t.Fatalf("increment failed: %v", err)
 	}
 	if value != 3 {
 		t.Fatalf("expected 3, got %d", value)
 	}
-	value, err = repo.WithContext(ctx).Decrement("counter", 1, time.Minute)
+	value, err = repo.Decrement(ctx, "counter", 1, time.Minute)
 	if err != nil {
 		t.Fatalf("decrement failed: %v", err)
 	}
@@ -156,17 +156,17 @@ func TestCacheAddIncrementDecrementAndPull(t *testing.T) {
 		t.Fatalf("expected 2, got %d", value)
 	}
 
-	if err := repo.WithContext(ctx).SetString("pull", "value", time.Minute); err != nil {
+	if err := repo.SetString(ctx, "pull", "value", time.Minute); err != nil {
 		t.Fatalf("set string failed: %v", err)
 	}
-	body, ok, err := repo.PullBytes("pull")
+	body, ok, err := repo.PullBytes(context.Background(), "pull")
 	if err != nil {
 		t.Fatalf("pull failed: %v", err)
 	}
 	if !ok || string(body) != "value" {
 		t.Fatalf("unexpected pull result")
 	}
-	_, ok, err = repo.WithContext(ctx).GetBytes("pull")
+	_, ok, err = repo.GetBytes(ctx, "pull")
 	if err != nil {
 		t.Fatalf("get failed: %v", err)
 	}
@@ -180,16 +180,16 @@ func TestCacheDeleteManyFlushAndErrors(t *testing.T) {
 	repo := NewCache(newMemoryStore(0, 0))
 	ctx := context.Background()
 
-	if err := repo.WithContext(ctx).SetString("a", "1", time.Minute); err != nil {
+	if err := repo.SetString(ctx, "a", "1", time.Minute); err != nil {
 		t.Fatalf("set failed: %v", err)
 	}
-	if err := repo.WithContext(ctx).SetString("b", "2", time.Minute); err != nil {
+	if err := repo.SetString(ctx, "b", "2", time.Minute); err != nil {
 		t.Fatalf("set failed: %v", err)
 	}
-	if err := repo.WithContext(ctx).DeleteMany("a", "b"); err != nil {
+	if err := repo.DeleteMany(ctx, "a", "b"); err != nil {
 		t.Fatalf("delete many failed: %v", err)
 	}
-	_, ok, err := repo.WithContext(ctx).GetBytes("a")
+	_, ok, err := repo.GetBytes(ctx, "a")
 	if err != nil {
 		t.Fatalf("get failed: %v", err)
 	}
@@ -197,13 +197,13 @@ func TestCacheDeleteManyFlushAndErrors(t *testing.T) {
 		t.Fatalf("expected deleted key")
 	}
 
-	if err := repo.WithContext(ctx).SetString("c", "3", time.Minute); err != nil {
+	if err := repo.SetString(ctx, "c", "3", time.Minute); err != nil {
 		t.Fatalf("set failed: %v", err)
 	}
-	if err := repo.WithContext(ctx).Flush(); err != nil {
+	if err := repo.Flush(ctx); err != nil {
 		t.Fatalf("flush failed: %v", err)
 	}
-	_, ok, err = repo.WithContext(ctx).GetBytes("c")
+	_, ok, err = repo.GetBytes(ctx, "c")
 	if err != nil {
 		t.Fatalf("get failed: %v", err)
 	}
@@ -211,19 +211,19 @@ func TestCacheDeleteManyFlushAndErrors(t *testing.T) {
 		t.Fatalf("expected flush to clear key")
 	}
 
-	if _, err := repo.WithContext(ctx).rememberBytes(ctx, "missing", time.Minute, nil); err == nil {
+	if _, err := repo.rememberBytes(ctx, "missing", time.Minute, nil); err == nil {
 		t.Fatalf("expected remember nil callback error")
 	}
-	if _, err := Remember[string](repo.WithContext(ctx), "missing-string", time.Minute, nil); err == nil {
+	if _, err := Remember[string](ctx, repo, "missing-string", time.Minute, nil); err == nil {
 		t.Fatalf("expected remember string nil callback error")
 	}
-	_, err = Remember[testPayload](repo.WithContext(ctx), "missing-json", time.Minute, nil)
+	_, err = Remember[testPayload](ctx, repo, "missing-json", time.Minute, nil)
 	if err == nil {
 		t.Fatalf("expected remember json nil callback error")
 	}
 
 	expected := errors.New("boom")
-	_, err = repo.WithContext(ctx).rememberBytes(ctx, "broken", time.Minute, func(context.Context) ([]byte, error) {
+	_, err = repo.rememberBytes(ctx, "broken", time.Minute, func(context.Context) ([]byte, error) {
 		return nil, expected
 	})
 	if !errors.Is(err, expected) {
@@ -316,13 +316,13 @@ func TestCacheStoreAndDriver(t *testing.T) {
 func TestCacheReady(t *testing.T) {
 	store := &spyStore{driver: cachecore.DriverMemory}
 	c := NewCache(store)
-	if err := c.Ready(); err != nil {
+	if err := c.Ready(context.Background()); err != nil {
 		t.Fatalf("expected ready nil, got %v", err)
 	}
 
 	expected := errors.New("not ready")
 	store.readyErr = expected
-	if err := c.WithContext(context.Background()).Ready(); !errors.Is(err, expected) {
+	if err := c.Ready(context.Background()); !errors.Is(err, expected) {
 		t.Fatalf("expected ready error %v, got %v", expected, err)
 	}
 }
@@ -334,14 +334,14 @@ func TestCacheRememberStringUsesResolvedTTL(t *testing.T) {
 	ctx := context.Background()
 
 	calls := 0
-	val, err := Remember[string](c.WithContext(ctx), "k", 0, func() (string, error) {
+	val, err := Remember[string](ctx, c, "k", 0, func() (string, error) {
 		calls++
 		return "hello", nil
 	})
 	if err != nil || val != "hello" {
 		t.Fatalf("remember string failed: %v %q", err, val)
 	}
-	val, err = Remember[string](c.WithContext(ctx), "k", time.Second, func() (string, error) {
+	val, err = Remember[string](ctx, c, "k", time.Second, func() (string, error) {
 		calls++
 		return "new", nil
 	})
@@ -362,7 +362,7 @@ func TestCacheSetUsesProvidedTTL(t *testing.T) {
 	c := NewCacheWithTTL(store, time.Minute)
 	ctx := context.Background()
 
-	if err := c.WithContext(ctx).SetBytes("k", []byte("v"), 3*time.Second); err != nil {
+	if err := c.SetBytes(ctx, "k", []byte("v"), 3*time.Second); err != nil {
 		t.Fatalf("set failed: %v", err)
 	}
 	if len(store.ttls) != 1 || store.ttls[0] != 3*time.Second {
@@ -376,7 +376,7 @@ func TestNewCacheWithTTLDefaultsWhenNonPositive(t *testing.T) {
 	c := NewCacheWithTTL(store, -1)
 	ctx := context.Background()
 
-	_, _ = Remember[string](c.WithContext(ctx), "k", 0, func() (string, error) {
+	_, _ = Remember[string](ctx, c, "k", 0, func() (string, error) {
 		return "v", nil
 	})
 	if len(store.ttls) != 1 || store.ttls[0] != defaultCacheTTL {
@@ -394,27 +394,27 @@ func TestCacheWriteOpsResolveDefaultTTLWhenNonPositive(t *testing.T) {
 		{
 			name: "set",
 			run: func(c *Cache, ttl time.Duration) error {
-				return c.SetBytes("ttl:set", []byte("v"), ttl)
+				return c.SetBytes(context.Background(), "ttl:set", []byte("v"), ttl)
 			},
 		},
 		{
 			name: "add",
 			run: func(c *Cache, ttl time.Duration) error {
-				_, err := c.Add("ttl:add", []byte("v"), ttl)
+				_, err := c.Add(context.Background(), "ttl:add", []byte("v"), ttl)
 				return err
 			},
 		},
 		{
 			name: "increment",
 			run: func(c *Cache, ttl time.Duration) error {
-				_, err := c.Increment("ttl:inc", 1, ttl)
+				_, err := c.Increment(context.Background(), "ttl:inc", 1, ttl)
 				return err
 			},
 		},
 		{
 			name: "decrement",
 			run: func(c *Cache, ttl time.Duration) error {
-				_, err := c.Decrement("ttl:dec", 1, ttl)
+				_, err := c.Decrement(context.Background(), "ttl:dec", 1, ttl)
 				return err
 			},
 		},
@@ -442,7 +442,7 @@ func TestCacheGetStringError(t *testing.T) {
 	store := &spyStore{driver: cachecore.DriverMemory, getErr: expected}
 	c := NewCache(store)
 	ctx := context.Background()
-	_, _, err := c.WithContext(ctx).GetString("k")
+	_, _, err := c.GetString(ctx, "k")
 	if !errors.Is(err, expected) {
 		t.Fatalf("expected propagated error")
 	}
@@ -453,7 +453,7 @@ func TestCacheGetStringSuccess(t *testing.T) {
 	store := &spyStore{driver: cachecore.DriverMemory, getOK: true, getBody: []byte("ok")}
 	c := NewCache(store)
 	ctx := context.Background()
-	val, ok, err := c.WithContext(ctx).GetString("k")
+	val, ok, err := c.GetString(ctx, "k")
 	if err != nil || !ok || val != "ok" {
 		t.Fatalf("unexpected result: val=%q ok=%v err=%v", val, ok, err)
 	}
@@ -465,7 +465,7 @@ func TestCacheSetJSONMarshalError(t *testing.T) {
 	c := NewCache(store)
 	ctx := context.Background()
 	ch := make(chan int)
-	if err := SetJSON(c.WithContext(ctx), "bad", ch, time.Second); err == nil {
+	if err := SetJSON(ctx, c, "bad", ch, time.Second); err == nil {
 		t.Fatalf("expected marshal error")
 	}
 }
@@ -474,7 +474,7 @@ func TestCacheSetJSONMarshalError(t *testing.T) {
 func TestCachePullDeleteError(t *testing.T) {
 	store := &spyStore{driver: cachecore.DriverMemory, getOK: true, getBody: []byte("x"), delErr: expectedErr}
 	c := NewCache(store)
-	_, _, err := c.PullBytes("k")
+	_, _, err := c.PullBytes(context.Background(), "k")
 	if !errors.Is(err, expectedErr) {
 		t.Fatalf("expected delete error, got %v", err)
 	}
@@ -485,7 +485,7 @@ func TestCacheRememberSetError(t *testing.T) {
 	store := &spyStore{driver: cachecore.DriverMemory, setErr: expectedErr}
 	c := NewCache(store)
 	ctx := context.Background()
-	_, err := c.WithContext(ctx).rememberBytes(ctx, "k", time.Second, func(context.Context) ([]byte, error) {
+	_, err := c.rememberBytes(ctx, "k", time.Second, func(context.Context) ([]byte, error) {
 		return []byte("x"), nil
 	})
 	if !errors.Is(err, expectedErr) {
@@ -498,7 +498,7 @@ func TestCacheRememberGetError(t *testing.T) {
 	store := &spyStore{driver: cachecore.DriverMemory, getErr: expectedErr}
 	c := NewCache(store)
 	ctx := context.Background()
-	if _, err := c.WithContext(ctx).rememberBytes(ctx, "k", time.Second, func(context.Context) ([]byte, error) { return []byte("x"), nil }); !errors.Is(err, expectedErr) {
+	if _, err := c.rememberBytes(ctx, "k", time.Second, func(context.Context) ([]byte, error) { return []byte("x"), nil }); !errors.Is(err, expectedErr) {
 		t.Fatalf("expected get error")
 	}
 }
@@ -509,7 +509,7 @@ func TestCacheRememberJSONCallbackError(t *testing.T) {
 	c := NewCache(store)
 	ctx := context.Background()
 	expected := errors.New("cb")
-	_, err := Remember[int](c.WithContext(ctx), "k", time.Second, func() (int, error) {
+	_, err := Remember[int](ctx, c, "k", time.Second, func() (int, error) {
 		return 0, expected
 	})
 	if !errors.Is(err, expected) {
@@ -522,7 +522,7 @@ func TestCacheRememberJSONSetError(t *testing.T) {
 	store := &spyStore{driver: cachecore.DriverMemory, setErr: expectedErr}
 	c := NewCache(store)
 	ctx := context.Background()
-	_, err := Remember[int](c.WithContext(ctx), "k", time.Second, func() (int, error) { return 5, nil })
+	_, err := Remember[int](ctx, c, "k", time.Second, func() (int, error) { return 5, nil })
 	if !errors.Is(err, expectedErr) {
 		t.Fatalf("expected set error")
 	}
@@ -534,7 +534,7 @@ func TestCacheRememberStringCallbackError(t *testing.T) {
 	c := NewCache(store)
 	ctx := context.Background()
 	expected := errors.New("cb")
-	if _, err := Remember[string](c.WithContext(ctx), "k", time.Second, func() (string, error) {
+	if _, err := Remember[string](ctx, c, "k", time.Second, func() (string, error) {
 		return "", expected
 	}); !errors.Is(err, expected) {
 		t.Fatalf("expected callback error")
@@ -547,7 +547,7 @@ func TestCacheRememberStringUsesCachedValueWithoutCallback(t *testing.T) {
 	c := NewCache(store)
 	ctx := context.Background()
 	calls := 0
-	val, err := Remember[string](c.WithContext(ctx), "k", time.Second, func() (string, error) {
+	val, err := Remember[string](ctx, c, "k", time.Second, func() (string, error) {
 		calls++
 		return "fresh", nil
 	})
@@ -568,7 +568,7 @@ func TestCacheRememberJSONReturnsCachedValue(t *testing.T) {
 	calls := 0
 	result, err := Remember[struct {
 		V string `json:"v"`
-	}](c.WithContext(ctx), "k", time.Second, func() (struct {
+	}](ctx, c, "k", time.Second, func() (struct {
 		V string `json:"v"`
 	}, error) {
 		calls++
@@ -584,7 +584,7 @@ func TestCacheRememberJSONNilCallback(t *testing.T) {
 	store := &spyStore{driver: cachecore.DriverMemory}
 	c := NewCache(store)
 	ctx := context.Background()
-	if _, err := Remember[int](c.WithContext(ctx), "k", time.Second, nil); err == nil {
+	if _, err := Remember[int](ctx, c, "k", time.Second, nil); err == nil {
 		t.Fatalf("expected nil callback error")
 	}
 }
@@ -594,7 +594,7 @@ func TestCacheRememberJSONGetError(t *testing.T) {
 	store := &spyStore{driver: cachecore.DriverMemory, getOK: true, getBody: []byte("not-json")}
 	c := NewCache(store)
 	ctx := context.Background()
-	if _, err := Remember[int](c.WithContext(ctx), "k", time.Second, func() (int, error) { return 1, nil }); err == nil {
+	if _, err := Remember[int](ctx, c, "k", time.Second, func() (int, error) { return 1, nil }); err == nil {
 		t.Fatalf("expected get decode error")
 	}
 }
@@ -604,7 +604,7 @@ func TestCacheGetStringMissing(t *testing.T) {
 	store := &spyStore{driver: cachecore.DriverMemory, getOK: false}
 	c := NewCache(store)
 	ctx := context.Background()
-	_, ok, err := c.WithContext(ctx).GetString("missing")
+	_, ok, err := c.GetString(ctx, "missing")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -618,7 +618,7 @@ func TestCacheGetJSONDecodeError(t *testing.T) {
 	store := &spyStore{driver: cachecore.DriverMemory, getOK: true, getBody: []byte("not-json")}
 	c := NewCache(store)
 	ctx := context.Background()
-	_, ok, err := GetJSON[struct{}](c.WithContext(ctx), "bad")
+	_, ok, err := GetJSON[struct{}](ctx, c, "bad")
 	if err == nil || ok {
 		t.Fatalf("expected decode error")
 	}
@@ -628,7 +628,7 @@ func TestCacheGetJSONDecodeError(t *testing.T) {
 func TestCachePullMissing(t *testing.T) {
 	store := &spyStore{driver: cachecore.DriverMemory, getOK: false}
 	c := NewCache(store)
-	_, ok, err := c.PullBytes("none")
+	_, ok, err := c.PullBytes(context.Background(), "none")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -643,7 +643,7 @@ func TestCacheRememberPropagatesCallbackError(t *testing.T) {
 	c := NewCache(store)
 	ctx := context.Background()
 	expected := errors.New("boom")
-	_, err := c.WithContext(ctx).rememberBytes(ctx, "k", time.Second, func(context.Context) ([]byte, error) {
+	_, err := c.rememberBytes(ctx, "k", time.Second, func(context.Context) ([]byte, error) {
 		return nil, expected
 	})
 	if !errors.Is(err, expected) {
@@ -656,71 +656,71 @@ func TestCacheConvenienceWrappers(t *testing.T) {
 	store := NewMemoryStore(context.Background())
 	c := NewCache(store)
 
-	if err := c.SetBytes("k", []byte("v"), time.Second); err != nil {
+	if err := c.SetBytes(context.Background(), "k", []byte("v"), time.Second); err != nil {
 		t.Fatalf("set failed: %v", err)
 	}
-	if body, ok, err := c.GetBytes("k"); err != nil || !ok || string(body) != "v" {
+	if body, ok, err := c.GetBytes(context.Background(), "k"); err != nil || !ok || string(body) != "v" {
 		t.Fatalf("get failed: ok=%v err=%v body=%q", ok, err, string(body))
 	}
 
-	if err := SetJSON(c, "json", testPayload{Name: "nina"}, time.Second); err != nil {
+	if err := SetJSON(context.Background(), c, "json", testPayload{Name: "nina"}, time.Second); err != nil {
 		t.Fatalf("set json failed: %v", err)
 	}
-	gotJSON, ok, err := GetJSON[testPayload](c, "json")
+	gotJSON, ok, err := GetJSON[testPayload](context.Background(), c, "json")
 	if err != nil || !ok || gotJSON.Name != "nina" {
 		t.Fatalf("get json failed: ok=%v err=%v value=%+v", ok, err, gotJSON)
 	}
 
-	created, err := c.Add("once", []byte("1"), time.Second)
+	created, err := c.Add(context.Background(), "once", []byte("1"), time.Second)
 	if err != nil || !created {
 		t.Fatalf("add first failed: created=%v err=%v", created, err)
 	}
-	created, err = c.Add("once", []byte("2"), time.Second)
+	created, err = c.Add(context.Background(), "once", []byte("2"), time.Second)
 	if err != nil || created {
 		t.Fatalf("add second failed: created=%v err=%v", created, err)
 	}
 
-	val, err := c.Increment("counter", 3, time.Second)
+	val, err := c.Increment(context.Background(), "counter", 3, time.Second)
 	if err != nil || val != 3 {
 		t.Fatalf("increment failed: val=%d err=%v", val, err)
 	}
-	val, err = c.Decrement("counter", 1, time.Second)
+	val, err = c.Decrement(context.Background(), "counter", 1, time.Second)
 	if err != nil || val != 2 {
 		t.Fatalf("decrement failed: val=%d err=%v", val, err)
 	}
 
-	if err := c.SetString("a", "1", time.Second); err != nil {
+	if err := c.SetString(context.Background(), "a", "1", time.Second); err != nil {
 		t.Fatalf("set string a failed: %v", err)
 	}
-	if err := c.SetString("b", "2", time.Second); err != nil {
+	if err := c.SetString(context.Background(), "b", "2", time.Second); err != nil {
 		t.Fatalf("set string b failed: %v", err)
 	}
-	if err := c.DeleteMany("a", "b"); err != nil {
+	if err := c.DeleteMany(context.Background(), "a", "b"); err != nil {
 		t.Fatalf("delete many failed: %v", err)
 	}
-	if _, ok, err := c.GetBytes("a"); err != nil || ok {
+	if _, ok, err := c.GetBytes(context.Background(), "a"); err != nil || ok {
 		t.Fatalf("expected a deleted: ok=%v err=%v", ok, err)
 	}
 
-	if err := c.SetString("flush", "x", time.Second); err != nil {
+	if err := c.SetString(context.Background(), "flush", "x", time.Second); err != nil {
 		t.Fatalf("set flush failed: %v", err)
 	}
-	if err := c.Flush(); err != nil {
+	if err := c.Flush(context.Background()); err != nil {
 		t.Fatalf("flush failed: %v", err)
 	}
-	if _, ok, err := c.GetBytes("flush"); err != nil || ok {
+	if _, ok, err := c.GetBytes(context.Background(), "flush"); err != nil || ok {
 		t.Fatalf("expected flush key removed: ok=%v err=%v", ok, err)
 	}
 
 	callsBytes := 0
-	body, err := c.RememberBytes("rb", time.Second, func() ([]byte, error) {
+	body, err := c.RememberBytes(context.Background(), "rb", time.Second, func() ([]byte, error) {
 		callsBytes++
 		return []byte("remembered"), nil
 	})
 	if err != nil || string(body) != "remembered" {
 		t.Fatalf("remember bytes first failed: body=%q err=%v", string(body), err)
 	}
-	_, err = c.RememberBytes("rb", time.Second, func() ([]byte, error) {
+	_, err = c.RememberBytes(context.Background(), "rb", time.Second, func() ([]byte, error) {
 		callsBytes++
 		return []byte("other"), nil
 	})
@@ -729,14 +729,14 @@ func TestCacheConvenienceWrappers(t *testing.T) {
 	}
 
 	callsString := 0
-	s, err := Remember[string](c, "rs", time.Second, func() (string, error) {
+	s, err := Remember[string](context.Background(), c, "rs", time.Second, func() (string, error) {
 		callsString++
 		return "hello", nil
 	})
 	if err != nil || s != "hello" {
 		t.Fatalf("remember string first failed: val=%q err=%v", s, err)
 	}
-	_, err = Remember[string](c, "rs", time.Second, func() (string, error) {
+	_, err = Remember[string](context.Background(), c, "rs", time.Second, func() (string, error) {
 		callsString++
 		return "other", nil
 	})
@@ -748,14 +748,14 @@ func TestCacheConvenienceWrappers(t *testing.T) {
 	type profile struct {
 		Name string `json:"name"`
 	}
-	p, err := Remember[profile](c, "rj", time.Second, func() (profile, error) {
+	p, err := Remember[profile](context.Background(), c, "rj", time.Second, func() (profile, error) {
 		callsJSON++
 		return profile{Name: "ada"}, nil
 	})
 	if err != nil || p.Name != "ada" {
 		t.Fatalf("remember json first failed: val=%+v err=%v", p, err)
 	}
-	_, err = Remember[profile](c, "rj", time.Second, func() (profile, error) {
+	_, err = Remember[profile](context.Background(), c, "rj", time.Second, func() (profile, error) {
 		callsJSON++
 		return profile{Name: "other"}, nil
 	})
@@ -767,12 +767,12 @@ func TestCacheConvenienceWrappers(t *testing.T) {
 // TestRememberJSONWrapperErrors verifies JSON convenience wrappers preserve callback and codec failures.
 func TestRememberJSONWrapperErrors(t *testing.T) {
 	c := NewCache(NewMemoryStore(context.Background()))
-	if _, err := Remember[testPayload](c, "k", time.Second, nil); err == nil {
+	if _, err := Remember[testPayload](context.Background(), c, "k", time.Second, nil); err == nil {
 		t.Fatalf("expected nil callback error")
 	}
 
 	expected := errors.New("wrapper boom")
-	_, err := Remember[testPayload](c, "k2", time.Second, func() (testPayload, error) {
+	_, err := Remember[testPayload](context.Background(), c, "k2", time.Second, func() (testPayload, error) {
 		return testPayload{}, expected
 	})
 	if !errors.Is(err, expected) {
@@ -784,20 +784,20 @@ func TestRememberJSONWrapperErrors(t *testing.T) {
 func TestRememberConvenienceErrorPaths(t *testing.T) {
 	c := NewCache(NewMemoryStore(context.Background()))
 
-	if _, err := c.RememberBytes("rb-nil", time.Second, nil); err == nil {
+	if _, err := c.RememberBytes(context.Background(), "rb-nil", time.Second, nil); err == nil {
 		t.Fatalf("expected nil callback error for remember bytes")
 	}
-	if _, err := Remember[string](c, "rs-nil", time.Second, nil); err == nil {
+	if _, err := Remember[string](context.Background(), c, "rs-nil", time.Second, nil); err == nil {
 		t.Fatalf("expected nil callback error for remember string")
 	}
 
 	expected := errors.New("callback failed")
-	if _, err := c.RememberBytes("rb-err", time.Second, func() ([]byte, error) {
+	if _, err := c.RememberBytes(context.Background(), "rb-err", time.Second, func() ([]byte, error) {
 		return nil, expected
 	}); !errors.Is(err, expected) {
 		t.Fatalf("expected remember bytes callback error, got %v", err)
 	}
-	if _, err := Remember[string](c, "rs-err", time.Second, func() (string, error) {
+	if _, err := Remember[string](context.Background(), c, "rs-err", time.Second, func() (string, error) {
 		return "", expected
 	}); !errors.Is(err, expected) {
 		t.Fatalf("expected remember string callback error, got %v", err)
@@ -853,12 +853,12 @@ func TestRememberValueDecodesLegacyJSONPayload(t *testing.T) {
 
 	c := NewCache(NewMemoryStore(context.Background()))
 	legacyPayload := []byte(`{"name":"Ada","deprecated_field":"x"}`)
-	if err := c.SetBytes("legacy:profile", legacyPayload, time.Minute); err != nil {
+	if err := c.SetBytes(context.Background(), "legacy:profile", legacyPayload, time.Minute); err != nil {
 		t.Fatalf("seed legacy payload failed: %v", err)
 	}
 
 	calls := 0
-	out, err := Remember[profile](c, "legacy:profile", time.Minute, func() (profile, error) {
+	out, err := Remember[profile](context.Background(), c, "legacy:profile", time.Minute, func() (profile, error) {
 		calls++
 		return profile{Name: "new"}, nil
 	})
@@ -879,7 +879,7 @@ func TestCacheRateLimitAllowsThenDenies(t *testing.T) {
 	key := "rl:test:user:1"
 
 	for i := 1; i <= 3; i++ {
-		res, err := c.RateLimit(key, 3, time.Minute)
+		res, err := c.RateLimit(context.Background(), key, 3, time.Minute)
 		if err != nil {
 			t.Fatalf("rate limit call %d failed: %v", i, err)
 		}
@@ -888,7 +888,7 @@ func TestCacheRateLimitAllowsThenDenies(t *testing.T) {
 		}
 	}
 
-	res, err := c.RateLimit(key, 3, time.Minute)
+	res, err := c.RateLimit(context.Background(), key, 3, time.Minute)
 	if err != nil {
 		t.Fatalf("rate limit deny call failed: %v", err)
 	}
@@ -901,10 +901,10 @@ func TestCacheRateLimitAllowsThenDenies(t *testing.T) {
 func TestCacheRateLimitValidatesInput(t *testing.T) {
 	c := NewCache(NewMemoryStore(context.Background()))
 
-	if _, err := c.RateLimit("rl:k", 0, time.Second); err == nil {
+	if _, err := c.RateLimit(context.Background(), "rl:k", 0, time.Second); err == nil {
 		t.Fatalf("expected error for non-positive limit")
 	}
-	if _, err := c.RateLimit("rl:k", 1, 0); err == nil {
+	if _, err := c.RateLimit(context.Background(), "rl:k", 1, 0); err == nil {
 		t.Fatalf("expected error for non-positive window")
 	}
 }
@@ -912,7 +912,7 @@ func TestCacheRateLimitValidatesInput(t *testing.T) {
 // TestCacheRateLimitPropagatesIncrementError verifies counter failures are returned unchanged.
 func TestCacheRateLimitPropagatesIncrementError(t *testing.T) {
 	c := NewCache(&spyStore{driver: cachecore.DriverMemory, incErr: expectedErr})
-	if _, err := c.RateLimit("rl:k", 1, time.Second); !errors.Is(err, expectedErr) {
+	if _, err := c.RateLimit(context.Background(), "rl:k", 1, time.Second); !errors.Is(err, expectedErr) {
 		t.Fatalf("expected increment error, got %v", err)
 	}
 }
@@ -923,18 +923,18 @@ func TestCacheRateLimitWindowResets(t *testing.T) {
 	key := "rl:test:reset"
 	window := 120 * time.Millisecond
 
-	res, err := c.RateLimit(key, 1, window)
+	res, err := c.RateLimit(context.Background(), key, 1, window)
 	if err != nil || !res.Allowed || res.Count != 1 {
 		t.Fatalf("expected first call allowed, got res=%+v err=%v", res, err)
 	}
-	res, err = c.RateLimit(key, 1, window)
+	res, err = c.RateLimit(context.Background(), key, 1, window)
 	if err != nil || res.Allowed || res.Count != 2 {
 		t.Fatalf("expected second call denied, got res=%+v err=%v", res, err)
 	}
 
 	time.Sleep(250 * time.Millisecond)
 
-	res, err = c.RateLimit(key, 1, window)
+	res, err = c.RateLimit(context.Background(), key, 1, window)
 	if err != nil || !res.Allowed || res.Count != 1 {
 		t.Fatalf("expected window reset, got res=%+v err=%v", res, err)
 	}
@@ -945,22 +945,22 @@ func TestCacheRateLimitMetadata(t *testing.T) {
 	c := NewCache(NewMemoryStore(context.Background()))
 	key := "rl:remaining:user:1"
 
-	res, err := c.RateLimit(key, 3, time.Minute)
+	res, err := c.RateLimit(context.Background(), key, 3, time.Minute)
 	if err != nil || !res.Allowed || res.Count != 1 || res.Remaining != 2 || !res.ResetAt.After(time.Now()) {
 		t.Fatalf("first call mismatch res=%+v err=%v", res, err)
 	}
 
-	res, err = c.RateLimit(key, 3, time.Minute)
+	res, err = c.RateLimit(context.Background(), key, 3, time.Minute)
 	if err != nil || !res.Allowed || res.Count != 2 || res.Remaining != 1 {
 		t.Fatalf("second call mismatch res=%+v err=%v", res, err)
 	}
 
-	res, err = c.RateLimit(key, 3, time.Minute)
+	res, err = c.RateLimit(context.Background(), key, 3, time.Minute)
 	if err != nil || !res.Allowed || res.Count != 3 || res.Remaining != 0 {
 		t.Fatalf("third call mismatch res=%+v err=%v", res, err)
 	}
 
-	res, err = c.RateLimit(key, 3, time.Minute)
+	res, err = c.RateLimit(context.Background(), key, 3, time.Minute)
 	if err != nil || res.Allowed || res.Count != 4 || res.Remaining != 0 {
 		t.Fatalf("fourth call mismatch res=%+v err=%v", res, err)
 	}
@@ -969,15 +969,15 @@ func TestCacheRateLimitMetadata(t *testing.T) {
 // TestCacheRateLimitValidationAndError verifies validation and backend error branches retain their classifications.
 func TestCacheRateLimitValidationAndError(t *testing.T) {
 	c := NewCache(NewMemoryStore(context.Background()))
-	if _, err := c.RateLimit("rl:bad", 0, time.Second); err == nil {
+	if _, err := c.RateLimit(context.Background(), "rl:bad", 0, time.Second); err == nil {
 		t.Fatalf("expected limit validation error")
 	}
-	if _, err := c.RateLimit("rl:bad", 1, 0); err == nil {
+	if _, err := c.RateLimit(context.Background(), "rl:bad", 1, 0); err == nil {
 		t.Fatalf("expected window validation error")
 	}
 
 	cErr := NewCache(&spyStore{driver: cachecore.DriverMemory, incErr: expectedErr})
-	if _, err := cErr.RateLimit("rl:err", 1, time.Second); !errors.Is(err, expectedErr) {
+	if _, err := cErr.RateLimit(context.Background(), "rl:err", 1, time.Second); !errors.Is(err, expectedErr) {
 		t.Fatalf("expected increment error, got %v", err)
 	}
 }
@@ -985,7 +985,7 @@ func TestCacheRateLimitValidationAndError(t *testing.T) {
 // TestCacheBatchSetAndBatchGet verifies batch helpers preserve values and miss information across keys.
 func TestCacheBatchSetAndBatchGet(t *testing.T) {
 	c := NewCache(NewMemoryStore(context.Background()))
-	err := c.BatchSetBytes(map[string][]byte{
+	err := c.BatchSetBytes(context.Background(), map[string][]byte{
 		"a": []byte("1"),
 		"b": []byte("2"),
 	}, time.Minute)
@@ -993,7 +993,7 @@ func TestCacheBatchSetAndBatchGet(t *testing.T) {
 		t.Fatalf("batch set failed: %v", err)
 	}
 
-	values, err := c.BatchGetBytes("a", "b", "missing")
+	values, err := c.BatchGetBytes(context.Background(), "a", "b", "missing")
 	if err != nil {
 		t.Fatalf("batch get failed: %v", err)
 	}
@@ -1011,7 +1011,7 @@ func TestCacheBatchSetAndBatchGet(t *testing.T) {
 // TestCacheBatchGetPropagatesError verifies a failed lookup aborts the batch with its backend error.
 func TestCacheBatchGetPropagatesError(t *testing.T) {
 	c := NewCache(&spyStore{driver: cachecore.DriverMemory, getErr: expectedErr})
-	if _, err := c.BatchGetBytes("a", "b"); !errors.Is(err, expectedErr) {
+	if _, err := c.BatchGetBytes(context.Background(), "a", "b"); !errors.Is(err, expectedErr) {
 		t.Fatalf("expected get error, got %v", err)
 	}
 }
@@ -1019,7 +1019,7 @@ func TestCacheBatchGetPropagatesError(t *testing.T) {
 // TestCacheBatchSetPropagatesError verifies a failed write aborts the batch with its backend error.
 func TestCacheBatchSetPropagatesError(t *testing.T) {
 	c := NewCache(&spyStore{driver: cachecore.DriverMemory, setErr: expectedErr})
-	if err := c.BatchSetBytes(map[string][]byte{"a": []byte("1")}, time.Second); !errors.Is(err, expectedErr) {
+	if err := c.BatchSetBytes(context.Background(), map[string][]byte{"a": []byte("1")}, time.Second); !errors.Is(err, expectedErr) {
 		t.Fatalf("expected set error, got %v", err)
 	}
 }
@@ -1028,7 +1028,7 @@ func TestCacheBatchSetPropagatesError(t *testing.T) {
 func TestCacheRefreshAheadMissComputesSynchronously(t *testing.T) {
 	c := NewCache(NewMemoryStore(context.Background()))
 	calls := 0
-	body, err := c.RefreshAheadBytes("ra:miss", time.Second, 200*time.Millisecond, func() ([]byte, error) {
+	body, err := c.RefreshAheadBytes(context.Background(), "ra:miss", time.Second, 200*time.Millisecond, func() ([]byte, error) {
 		calls++
 		return []byte("fresh"), nil
 	})
@@ -1043,7 +1043,7 @@ func TestCacheRefreshAheadHitTriggersAsyncRefresh(t *testing.T) {
 	key := "ra:hit"
 
 	calls := 0
-	_, err := c.RefreshAheadBytes(key, 300*time.Millisecond, 250*time.Millisecond, func() ([]byte, error) {
+	_, err := c.RefreshAheadBytes(context.Background(), key, 300*time.Millisecond, 250*time.Millisecond, func() ([]byte, error) {
 		calls++
 		return []byte("v1"), nil
 	})
@@ -1054,7 +1054,7 @@ func TestCacheRefreshAheadHitTriggersAsyncRefresh(t *testing.T) {
 	time.Sleep(80 * time.Millisecond)
 
 	done := make(chan struct{}, 1)
-	body, err := c.RefreshAheadBytes(key, 300*time.Millisecond, 250*time.Millisecond, func() ([]byte, error) {
+	body, err := c.RefreshAheadBytes(context.Background(), key, 300*time.Millisecond, 250*time.Millisecond, func() ([]byte, error) {
 		calls++
 		done <- struct{}{}
 		return []byte("v2"), nil
@@ -1070,7 +1070,7 @@ func TestCacheRefreshAheadHitTriggersAsyncRefresh(t *testing.T) {
 
 	deadline := time.Now().Add(2 * time.Second)
 	for {
-		body2, ok, err := c.GetBytes(key)
+		body2, ok, err := c.GetBytes(context.Background(), key)
 		if err == nil && ok && string(body2) == "v2" {
 			break
 		}
@@ -1107,7 +1107,7 @@ func TestCacheRefreshAheadConcurrentHitTriggersSingleAsyncRefresh(t *testing.T) 
 		return []byte("v2"), nil
 	}
 
-	_, err := c.RefreshAheadBytes(key, ttl, refreshAhead, cb)
+	_, err := c.RefreshAheadBytes(context.Background(), key, ttl, refreshAhead, cb)
 	if err != nil {
 		t.Fatalf("seed refresh ahead failed: %v", err)
 	}
@@ -1123,7 +1123,7 @@ func TestCacheRefreshAheadConcurrentHitTriggersSingleAsyncRefresh(t *testing.T) 
 		go func() {
 			defer wg.Done()
 			<-start
-			body, err := c.RefreshAheadBytes(key, ttl, refreshAhead, cb)
+			body, err := c.RefreshAheadBytes(context.Background(), key, ttl, refreshAhead, cb)
 			if err != nil {
 				errs <- err
 				return
@@ -1158,7 +1158,7 @@ func TestCacheRefreshAheadConcurrentHitTriggersSingleAsyncRefresh(t *testing.T) 
 
 	deadline := time.Now().Add(2 * time.Second)
 	for {
-		body, ok, err := c.GetBytes(key)
+		body, ok, err := c.GetBytes(context.Background(), key)
 		if err == nil && ok && string(body) == "v2" {
 			break
 		}
@@ -1173,18 +1173,18 @@ func TestCacheRefreshAheadConcurrentHitTriggersSingleAsyncRefresh(t *testing.T) 
 // TestCacheRefreshAheadValidationAndErrors verifies invalid timing, callbacks, and backend failures are surfaced safely.
 func TestCacheRefreshAheadValidationAndErrors(t *testing.T) {
 	c := NewCache(NewMemoryStore(context.Background()))
-	if _, err := c.RefreshAheadBytes("ra:bad", 0, time.Second, func() ([]byte, error) { return []byte("x"), nil }); err == nil {
+	if _, err := c.RefreshAheadBytes(context.Background(), "ra:bad", 0, time.Second, func() ([]byte, error) { return []byte("x"), nil }); err == nil {
 		t.Fatalf("expected ttl validation error")
 	}
-	if _, err := c.RefreshAheadBytes("ra:bad", time.Second, 0, func() ([]byte, error) { return []byte("x"), nil }); err == nil {
+	if _, err := c.RefreshAheadBytes(context.Background(), "ra:bad", time.Second, 0, func() ([]byte, error) { return []byte("x"), nil }); err == nil {
 		t.Fatalf("expected refreshAhead validation error")
 	}
-	if _, err := c.RefreshAheadBytes("ra:bad", time.Second, time.Second, nil); err == nil {
+	if _, err := c.RefreshAheadBytes(context.Background(), "ra:bad", time.Second, time.Second, nil); err == nil {
 		t.Fatalf("expected nil callback error")
 	}
 
 	expected := errors.New("upstream")
-	if _, err := c.RefreshAheadBytes("ra:err", time.Second, time.Second, func() ([]byte, error) {
+	if _, err := c.RefreshAheadBytes(context.Background(), "ra:err", time.Second, time.Second, func() ([]byte, error) {
 		return nil, expected
 	}); !errors.Is(err, expected) {
 		t.Fatalf("expected callback error, got %v", err)
@@ -1207,7 +1207,7 @@ func TestCacheRefreshAheadHitSkipsAsyncRefreshWithoutValidMetadata(t *testing.T)
 			name: "malformed metadata key",
 			seedMeta: func(t *testing.T, c *Cache, key string) {
 				t.Helper()
-				if err := c.SetBytes(key+refreshMetaSuffix, []byte("not-an-int"), time.Second); err != nil {
+				if err := c.SetBytes(context.Background(), key+refreshMetaSuffix, []byte("not-an-int"), time.Second); err != nil {
 					t.Fatalf("seed malformed metadata failed: %v", err)
 				}
 			},
@@ -1218,13 +1218,13 @@ func TestCacheRefreshAheadHitSkipsAsyncRefreshWithoutValidMetadata(t *testing.T)
 		t.Run(tt.name, func(t *testing.T) {
 			c := NewCache(NewMemoryStore(context.Background()))
 			key := "ra:no-meta:" + tt.name
-			if err := c.SetBytes(key, []byte("cached"), time.Second); err != nil {
+			if err := c.SetBytes(context.Background(), key, []byte("cached"), time.Second); err != nil {
 				t.Fatalf("seed value failed: %v", err)
 			}
 			tt.seedMeta(t, c, key)
 
 			var calls atomic.Int64
-			body, err := c.RefreshAheadBytes(key, time.Second, 500*time.Millisecond, func() ([]byte, error) {
+			body, err := c.RefreshAheadBytes(context.Background(), key, time.Second, 500*time.Millisecond, func() ([]byte, error) {
 				calls.Add(1)
 				return []byte("refreshed"), nil
 			})
@@ -1250,7 +1250,7 @@ func TestRefreshAheadTyped(t *testing.T) {
 	}
 	c := NewCache(NewMemoryStore(context.Background()))
 
-	val, err := RefreshAhead[summary](c, "ra:typed", time.Second, 300*time.Millisecond, func() (summary, error) {
+	val, err := RefreshAhead[summary](context.Background(), c, "ra:typed", time.Second, 300*time.Millisecond, func() (summary, error) {
 		return summary{Text: "hello"}, nil
 	})
 	if err != nil || val.Text != "hello" {
@@ -1282,25 +1282,25 @@ func TestCacheTryLockAndUnlock(t *testing.T) {
 	c := NewCache(NewMemoryStore(context.Background()))
 	key := "lock:job:1"
 
-	locked, err := c.TryLock(key, time.Second)
+	locked, err := c.TryLock(context.Background(), key, time.Second)
 	if err != nil || !locked {
 		t.Fatalf("expected first try lock success, locked=%v err=%v", locked, err)
 	}
-	locked, err = c.TryLock(key, time.Second)
+	locked, err = c.TryLock(context.Background(), key, time.Second)
 	if err != nil || locked {
 		t.Fatalf("expected second try lock miss, locked=%v err=%v", locked, err)
 	}
-	if err := c.Unlock(key); err != nil {
+	if err := c.Unlock(context.Background(), key); err != nil {
 		t.Fatalf("unlock failed: %v", err)
 	}
-	locked, err = c.TryLock(key, time.Second)
+	locked, err = c.TryLock(context.Background(), key, time.Second)
 	if err != nil || !locked {
 		t.Fatalf("expected try lock success after unlock, locked=%v err=%v", locked, err)
 	}
-	if err := c.Unlock(key); err != nil {
+	if err := c.Unlock(context.Background(), key); err != nil {
 		t.Fatalf("second lifecycle unlock failed: %v", err)
 	}
-	if err := c.Unlock(key); err != nil {
+	if err := c.Unlock(context.Background(), key); err != nil {
 		t.Fatalf("duplicate unlock failed: %v", err)
 	}
 }
@@ -1312,12 +1312,12 @@ func TestCacheUnlockDoesNotReleaseAnotherCacheOwner(t *testing.T) {
 	second := NewCache(store)
 	contender := NewCache(store)
 	key := "lock:owner-safe"
-	if locked, err := first.TryLock(key, 20*time.Millisecond); err != nil || !locked {
+	if locked, err := first.TryLock(context.Background(), key, 20*time.Millisecond); err != nil || !locked {
 		t.Fatalf("first owner acquire failed: locked=%v err=%v", locked, err)
 	}
 	deadline := time.Now().Add(time.Second)
 	for {
-		locked, err := second.TryLock(key, time.Second)
+		locked, err := second.TryLock(context.Background(), key, time.Second)
 		if err != nil {
 			t.Fatalf("second owner acquire failed: %v", err)
 		}
@@ -1329,10 +1329,10 @@ func TestCacheUnlockDoesNotReleaseAnotherCacheOwner(t *testing.T) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	if err := first.Unlock(key); err != nil {
+	if err := first.Unlock(context.Background(), key); err != nil {
 		t.Fatalf("stale owner release failed: %v", err)
 	}
-	if locked, err := contender.TryLock(key, time.Second); err != nil || locked {
+	if locked, err := contender.TryLock(context.Background(), key, time.Second); err != nil || locked {
 		t.Fatalf("stale owner removed successor lock: locked=%v err=%v", locked, err)
 	}
 }
@@ -1344,23 +1344,23 @@ func TestCacheSingletonDoesNotOverlapLockLifecycles(t *testing.T) {
 	successor := NewCache(store)
 	contender := NewCache(store)
 	key := "lock:singleton-owner-safe"
-	if locked, err := shared.TryLock(key, 20*time.Millisecond); err != nil || !locked {
+	if locked, err := shared.TryLock(context.Background(), key, 20*time.Millisecond); err != nil || !locked {
 		t.Fatalf("shared first acquire failed: locked=%v err=%v", locked, err)
 	}
 	time.Sleep(30 * time.Millisecond)
-	if locked, err := shared.TryLock(key, time.Second); err != nil || locked {
+	if locked, err := shared.TryLock(context.Background(), key, time.Second); err != nil || locked {
 		t.Fatalf("shared Cache overlapped its ownership lifecycle: locked=%v err=%v", locked, err)
 	}
-	if locked, err := successor.TryLock(key, time.Second); err != nil || !locked {
+	if locked, err := successor.TryLock(context.Background(), key, time.Second); err != nil || !locked {
 		t.Fatalf("successor acquire failed: locked=%v err=%v", locked, err)
 	}
-	if err := shared.Unlock(key); err != nil {
+	if err := shared.Unlock(context.Background(), key); err != nil {
 		t.Fatalf("stale shared release failed: %v", err)
 	}
-	if locked, err := contender.TryLock(key, time.Second); err != nil || locked {
+	if locked, err := contender.TryLock(context.Background(), key, time.Second); err != nil || locked {
 		t.Fatalf("stale shared release removed successor: locked=%v err=%v", locked, err)
 	}
-	if err := successor.Unlock(key); err != nil {
+	if err := successor.Unlock(context.Background(), key); err != nil {
 		t.Fatalf("successor release failed: %v", err)
 	}
 }
@@ -1368,12 +1368,12 @@ func TestCacheSingletonDoesNotOverlapLockLifecycles(t *testing.T) {
 // TestCacheTryLockValidationAndError verifies invalid lock inputs and backend failures are returned before ownership.
 func TestCacheTryLockValidationAndError(t *testing.T) {
 	c := NewCache(NewMemoryStore(context.Background()))
-	if _, err := c.TryLock("lock:bad", 0); err == nil {
+	if _, err := c.TryLock(context.Background(), "lock:bad", 0); err == nil {
 		t.Fatalf("expected ttl validation error")
 	}
 
 	cErr := NewCache(&spyStore{driver: cachecore.DriverMemory, addErr: expectedErr})
-	if _, err := cErr.TryLock("lock:err", time.Second); !errors.Is(err, expectedErr) {
+	if _, err := cErr.TryLock(context.Background(), "lock:err", time.Second); !errors.Is(err, expectedErr) {
 		t.Fatalf("expected add error, got %v", err)
 	}
 }
@@ -1391,27 +1391,27 @@ func TestCacheLockWaitsAndTimesOut(t *testing.T) {
 	c := NewCache(NewMemoryStore(context.Background()))
 	key := "lock:wait"
 
-	locked, err := c.TryLock(key, 500*time.Millisecond)
+	locked, err := c.TryLock(context.Background(), key, 500*time.Millisecond)
 	if err != nil || !locked {
 		t.Fatalf("seed lock failed: locked=%v err=%v", locked, err)
 	}
 
 	go func() {
 		time.Sleep(100 * time.Millisecond)
-		_ = c.Unlock(key)
+		_ = c.Unlock(context.Background(), key)
 	}()
 
-	locked, err = c.Lock(key, time.Second, time.Second)
+	locked, err = c.Lock(context.Background(), key, time.Second, time.Second)
 	if err != nil || !locked {
 		t.Fatalf("expected lock to eventually acquire, locked=%v err=%v", locked, err)
 	}
 
 	timeoutKey := "lock:timeout"
-	locked, err = c.TryLock(timeoutKey, time.Second)
+	locked, err = c.TryLock(context.Background(), timeoutKey, time.Second)
 	if err != nil || !locked {
 		t.Fatalf("seed timeout lock failed: locked=%v err=%v", locked, err)
 	}
-	locked, err = c.Lock(timeoutKey, time.Second, 80*time.Millisecond)
+	locked, err = c.Lock(context.Background(), timeoutKey, time.Second, 80*time.Millisecond)
 	if err == nil || locked {
 		t.Fatalf("expected timeout lock failure, locked=%v err=%v", locked, err)
 	}
@@ -1432,7 +1432,7 @@ func TestCacheTryLockConcurrentContentionSingleWinner(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			locked, err := c.TryLock(key, time.Second)
+			locked, err := c.TryLock(context.Background(), key, time.Second)
 			if err != nil {
 				errs <- err
 				return
@@ -1458,7 +1458,7 @@ func TestCacheLockConcurrentTimeoutContention(t *testing.T) {
 	c := NewCache(NewMemoryStore(context.Background()))
 	key := "lock:contend:timeout"
 
-	locked, err := c.TryLock(key, time.Second)
+	locked, err := c.TryLock(context.Background(), key, time.Second)
 	if err != nil || !locked {
 		t.Fatalf("seed lock failed: locked=%v err=%v", locked, err)
 	}
@@ -1472,7 +1472,7 @@ func TestCacheLockConcurrentTimeoutContention(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			locked, err := c.Lock(key, time.Second, 60*time.Millisecond)
+			locked, err := c.Lock(context.Background(), key, time.Second, 60*time.Millisecond)
 			if err == nil || locked {
 				errs <- errors.New("expected lock timeout under contention")
 				return
@@ -1504,7 +1504,7 @@ func TestCacheRememberConcurrentMissContention(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			body, err := c.WithContext(ctx).rememberBytes(ctx, "remember:contend", time.Minute, func(context.Context) ([]byte, error) {
+			body, err := c.rememberBytes(ctx, "remember:contend", time.Minute, func(context.Context) ([]byte, error) {
 				calls.Add(1)
 				time.Sleep(20 * time.Millisecond)
 				return []byte("value"), nil
@@ -1532,7 +1532,7 @@ func TestCacheRememberConcurrentMissContention(t *testing.T) {
 		t.Fatalf("expected callback to run at least once")
 	}
 
-	body, ok, err := c.GetBytes("remember:contend")
+	body, ok, err := c.GetBytes(context.Background(), "remember:contend")
 	if err != nil || !ok || string(body) != "value" {
 		t.Fatalf("expected cached value after contention, ok=%v body=%q err=%v", ok, string(body), err)
 	}
@@ -1541,12 +1541,12 @@ func TestCacheRememberConcurrentMissContention(t *testing.T) {
 // TestCacheRememberStaleFreshHit verifies a fresh entry returns without invoking fallback computation.
 func TestCacheRememberStaleFreshHit(t *testing.T) {
 	c := NewCache(NewMemoryStore(context.Background()))
-	if err := c.SetBytes("stale:fresh", []byte("cached"), time.Minute); err != nil {
+	if err := c.SetBytes(context.Background(), "stale:fresh", []byte("cached"), time.Minute); err != nil {
 		t.Fatalf("seed set failed: %v", err)
 	}
 
 	calls := 0
-	val, stale, err := c.RememberStaleBytes("stale:fresh", time.Minute, 2*time.Minute, func() ([]byte, error) {
+	val, stale, err := c.RememberStaleBytes(context.Background(), "stale:fresh", time.Minute, 2*time.Minute, func() ([]byte, error) {
 		calls++
 		return []byte("new"), nil
 	})
@@ -1560,18 +1560,18 @@ func TestCacheRememberStaleFallsBackOnCallbackError(t *testing.T) {
 	c := NewCache(NewMemoryStore(context.Background()))
 	key := "stale:fallback"
 
-	val, stale, err := c.RememberStaleBytes(key, time.Minute, 5*time.Minute, func() ([]byte, error) {
+	val, stale, err := c.RememberStaleBytes(context.Background(), key, time.Minute, 5*time.Minute, func() ([]byte, error) {
 		return []byte("seed"), nil
 	})
 	if err != nil || stale || string(val) != "seed" {
 		t.Fatalf("seed remember stale failed: stale=%v val=%q err=%v", stale, string(val), err)
 	}
-	if err := c.Delete(key); err != nil {
+	if err := c.Delete(context.Background(), key); err != nil {
 		t.Fatalf("delete fresh key failed: %v", err)
 	}
 
 	expected := errors.New("upstream down")
-	val, stale, err = c.RememberStaleBytes(key, time.Minute, 5*time.Minute, func() ([]byte, error) {
+	val, stale, err = c.RememberStaleBytes(context.Background(), key, time.Minute, 5*time.Minute, func() ([]byte, error) {
 		return nil, expected
 	})
 	if err != nil || !stale || string(val) != "seed" {
@@ -1583,7 +1583,7 @@ func TestCacheRememberStaleFallsBackOnCallbackError(t *testing.T) {
 func TestCacheRememberStaleNoFallbackReturnsError(t *testing.T) {
 	c := NewCache(NewMemoryStore(context.Background()))
 	expected := errors.New("compute failed")
-	_, stale, err := c.RememberStaleBytes("stale:none", time.Minute, time.Minute, func() ([]byte, error) {
+	_, stale, err := c.RememberStaleBytes(context.Background(), "stale:none", time.Minute, time.Minute, func() ([]byte, error) {
 		return nil, expected
 	})
 	if stale || !errors.Is(err, expected) {
@@ -1594,7 +1594,7 @@ func TestCacheRememberStaleNoFallbackReturnsError(t *testing.T) {
 // TestCacheRememberStaleNilCallback verifies a miss rejects nil refresh work without panicking.
 func TestCacheRememberStaleNilCallback(t *testing.T) {
 	c := NewCache(NewMemoryStore(context.Background()))
-	if _, _, err := c.RememberStaleBytes("stale:nil", time.Minute, time.Minute, nil); err == nil {
+	if _, _, err := c.RememberStaleBytes(context.Background(), "stale:nil", time.Minute, time.Minute, nil); err == nil {
 		t.Fatalf("expected nil callback error")
 	}
 }
@@ -1605,17 +1605,17 @@ func TestCacheRememberStaleNonPositiveStaleTTLBehavior(t *testing.T) {
 		c := NewCache(NewMemoryStore(context.Background()))
 		key := "stale:ttl-fallback"
 
-		val, stale, err := c.RememberStaleBytes(key, time.Minute, 0, func() ([]byte, error) {
+		val, stale, err := c.RememberStaleBytes(context.Background(), key, time.Minute, 0, func() ([]byte, error) {
 			return []byte("seed"), nil
 		})
 		if err != nil || stale || string(val) != "seed" {
 			t.Fatalf("seed remember stale failed: stale=%v val=%q err=%v", stale, string(val), err)
 		}
-		if err := c.Delete(key); err != nil {
+		if err := c.Delete(context.Background(), key); err != nil {
 			t.Fatalf("delete fresh key failed: %v", err)
 		}
 
-		val, stale, err = c.RememberStaleBytes(key, time.Minute, 0, func() ([]byte, error) {
+		val, stale, err = c.RememberStaleBytes(context.Background(), key, time.Minute, 0, func() ([]byte, error) {
 			return nil, errors.New("upstream down")
 		})
 		if err != nil || !stale || string(val) != "seed" {
@@ -1627,26 +1627,26 @@ func TestCacheRememberStaleNonPositiveStaleTTLBehavior(t *testing.T) {
 		c := NewCacheWithTTL(NewMemoryStore(context.Background()), 200*time.Millisecond)
 		key := "stale:no-stale-write"
 
-		val, stale, err := c.RememberStaleBytes(key, 0, 0, func() ([]byte, error) {
+		val, stale, err := c.RememberStaleBytes(context.Background(), key, 0, 0, func() ([]byte, error) {
 			return []byte("seed"), nil
 		})
 		if err != nil || stale || string(val) != "seed" {
 			t.Fatalf("seed remember stale failed: stale=%v val=%q err=%v", stale, string(val), err)
 		}
-		if _, ok, err := c.GetBytes(key); err != nil || !ok {
+		if _, ok, err := c.GetBytes(context.Background(), key); err != nil || !ok {
 			t.Fatalf("expected fresh key to be written using default ttl, ok=%v err=%v", ok, err)
 		}
-		if _, ok, err := c.GetBytes(key + staleSuffix); err != nil {
+		if _, ok, err := c.GetBytes(context.Background(), key+staleSuffix); err != nil {
 			t.Fatalf("unexpected stale key read error: %v", err)
 		} else if ok {
 			t.Fatalf("expected no stale key when both ttl inputs are non-positive")
 		}
-		if err := c.Delete(key); err != nil {
+		if err := c.Delete(context.Background(), key); err != nil {
 			t.Fatalf("delete fresh key failed: %v", err)
 		}
 
 		expected := errors.New("upstream down")
-		_, usedStale, err := c.RememberStaleBytes(key, 0, 0, func() ([]byte, error) {
+		_, usedStale, err := c.RememberStaleBytes(context.Background(), key, 0, 0, func() ([]byte, error) {
 			return nil, expected
 		})
 		if usedStale {
@@ -1666,18 +1666,18 @@ func TestRememberStaleTypedFreshAndFallback(t *testing.T) {
 	}
 	key := "stale:typed"
 
-	val, stale, err := RememberStale[profile](c, key, time.Minute, 5*time.Minute, func() (profile, error) {
+	val, stale, err := RememberStale[profile](context.Background(), c, key, time.Minute, 5*time.Minute, func() (profile, error) {
 		return profile{Name: "Ada"}, nil
 	})
 	if err != nil || stale || val.Name != "Ada" {
 		t.Fatalf("typed seed failed: val=%+v stale=%v err=%v", val, stale, err)
 	}
 
-	if err := c.Delete(key); err != nil {
+	if err := c.Delete(context.Background(), key); err != nil {
 		t.Fatalf("delete fresh key failed: %v", err)
 	}
 
-	val, stale, err = RememberStale[profile](c, key, time.Minute, 5*time.Minute, func() (profile, error) {
+	val, stale, err = RememberStale[profile](context.Background(), c, key, time.Minute, 5*time.Minute, func() (profile, error) {
 		return profile{}, errors.New("upstream failed")
 	})
 	if err != nil || !stale || val.Name != "Ada" {

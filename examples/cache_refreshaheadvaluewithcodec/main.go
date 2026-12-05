@@ -18,7 +18,7 @@ func main() {
 		Encode: func(value string) ([]byte, error) { return []byte(value), nil },
 		Decode: func(body []byte) (string, error) { return string(body), nil },
 	}
-	value, err := c.RefreshAheadValueWithCodec("status", time.Minute, 10*time.Second, func() (string, error) {
+	value, err := c.RefreshAheadValueWithCodec(ctx, "status", time.Minute, 10*time.Second, func() (string, error) {
 		return "ready", nil
 	}, codec)
 	fmt.Println(err == nil, value)

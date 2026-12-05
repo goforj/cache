@@ -111,7 +111,7 @@ func runStoreContractSuite(t *testing.T, store cachecore.Store, tc contractCase)
 	}
 	cache := NewCache(store)
 	calls := 0
-	val, err := Remember[payload](cache, caseKey("remember:typed"), time.Minute, func() (payload, error) {
+	val, err := Remember[payload](context.Background(), cache, caseKey("remember:typed"), time.Minute, func() (payload, error) {
 		calls++
 		return payload{Name: "Ada"}, nil
 	})
@@ -119,7 +119,7 @@ func runStoreContractSuite(t *testing.T, store cachecore.Store, tc contractCase)
 		t.Fatalf("remember typed failed: %+v err=%v", val, err)
 	}
 	// Cached path should bypass callback.
-	val, err = Remember[payload](cache, caseKey("remember:typed"), time.Minute, func() (payload, error) {
+	val, err = Remember[payload](context.Background(), cache, caseKey("remember:typed"), time.Minute, func() (payload, error) {
 		calls++
 		return payload{Name: "Other"}, nil
 	})
@@ -253,7 +253,7 @@ func runCacheHelperInvariantSuite(t *testing.T, store cachecore.Store, caseKey f
 	t.Run("remember_stale_non_positive_stale_ttl_falls_back_to_primary_ttl", func(t *testing.T) {
 		key := caseKey("edge:remember_stale:ttl_fallback")
 
-		val, usedStale, err := cache.RememberStaleBytes(key, 2*time.Second, 0, func() ([]byte, error) {
+		val, usedStale, err := cache.RememberStaleBytes(context.Background(), key, 2*time.Second, 0, func() ([]byte, error) {
 			return []byte("seed"), nil
 		})
 		if err != nil {
@@ -268,12 +268,12 @@ func runCacheHelperInvariantSuite(t *testing.T, store cachecore.Store, caseKey f
 		if usedStale || string(val) != "seed" {
 			t.Fatalf("seed remember stale mismatch: usedStale=%v val=%q", usedStale, string(val))
 		}
-		if err := cache.Delete(key); err != nil {
+		if err := cache.Delete(context.Background(), key); err != nil {
 			t.Fatalf("delete fresh key failed: %v", err)
 		}
 
 		expected := errors.New("upstream down")
-		val, usedStale, err = cache.RememberStaleBytes(key, 2*time.Second, 0, func() ([]byte, error) {
+		val, usedStale, err = cache.RememberStaleBytes(context.Background(), key, 2*time.Second, 0, func() ([]byte, error) {
 			return nil, expected
 		})
 		if err != nil || !usedStale || string(val) != "seed" {
@@ -284,7 +284,7 @@ func runCacheHelperInvariantSuite(t *testing.T, store cachecore.Store, caseKey f
 	t.Run("remember_stale_no_stale_key_when_both_ttls_non_positive", func(t *testing.T) {
 		key := caseKey("edge:remember_stale:no_stale_write")
 
-		val, usedStale, err := cache.RememberStaleBytes(key, 0, 0, func() ([]byte, error) {
+		val, usedStale, err := cache.RememberStaleBytes(context.Background(), key, 0, 0, func() ([]byte, error) {
 			return []byte("seed"), nil
 		})
 		if err != nil {
@@ -295,7 +295,7 @@ func runCacheHelperInvariantSuite(t *testing.T, store cachecore.Store, caseKey f
 		}
 		if noOp {
 			expected := errors.New("upstream down")
-			_, usedStale, err = cache.RememberStaleBytes(key, 0, 0, func() ([]byte, error) {
+			_, usedStale, err = cache.RememberStaleBytes(context.Background(), key, 0, 0, func() ([]byte, error) {
 				return nil, expected
 			})
 			if !errors.Is(err, expected) || usedStale {
@@ -304,17 +304,17 @@ func runCacheHelperInvariantSuite(t *testing.T, store cachecore.Store, caseKey f
 			return
 		}
 
-		if _, ok, err := cache.GetBytes(key + staleSuffix); err != nil {
+		if _, ok, err := cache.GetBytes(context.Background(), key+staleSuffix); err != nil {
 			t.Fatalf("unexpected stale key read error: %v", err)
 		} else if ok {
 			t.Fatalf("expected no stale key when both ttl inputs are non-positive")
 		}
-		if err := cache.Delete(key); err != nil {
+		if err := cache.Delete(context.Background(), key); err != nil {
 			t.Fatalf("delete fresh key failed: %v", err)
 		}
 
 		expected := errors.New("upstream down")
-		_, usedStale, err = cache.RememberStaleBytes(key, 0, 0, func() ([]byte, error) {
+		_, usedStale, err = cache.RememberStaleBytes(context.Background(), key, 0, 0, func() ([]byte, error) {
 			return nil, expected
 		})
 		if usedStale {
@@ -336,17 +336,17 @@ func runCacheHelperInvariantSuite(t *testing.T, store cachecore.Store, caseKey f
 				suffix = "malformed_meta"
 			}
 			key := caseKey("edge:refresh_ahead:" + suffix)
-			if err := cache.SetBytes(key, []byte("cached"), 2*time.Second); err != nil {
+			if err := cache.SetBytes(context.Background(), key, []byte("cached"), 2*time.Second); err != nil {
 				t.Fatalf("seed value failed: %v", err)
 			}
 			if malformedMeta {
-				if err := cache.SetBytes(key+refreshMetaSuffix, []byte("not-an-int"), 2*time.Second); err != nil {
+				if err := cache.SetBytes(context.Background(), key+refreshMetaSuffix, []byte("not-an-int"), 2*time.Second); err != nil {
 					t.Fatalf("seed malformed metadata failed: %v", err)
 				}
 			}
 
 			var calls atomic.Int64
-			body, err := cache.RefreshAheadBytes(key, 2*time.Second, time.Second, func() ([]byte, error) {
+			body, err := cache.RefreshAheadBytes(context.Background(), key, 2*time.Second, time.Second, func() ([]byte, error) {
 				calls.Add(1)
 				return []byte("refreshed"), nil
 			})
@@ -372,7 +372,7 @@ func runCacheHelperInvariantSuite(t *testing.T, store cachecore.Store, caseKey f
 		rng := rand.New(rand.NewSource(42))
 		for i := 0; i < 4; i++ {
 			key := caseKey(fmt.Sprintf("edge:refresh_ahead:rand_bad_meta:%d", i))
-			if err := cache.SetBytes(key, []byte("cached"), 2*time.Second); err != nil {
+			if err := cache.SetBytes(context.Background(), key, []byte("cached"), 2*time.Second); err != nil {
 				t.Fatalf("seed value failed: %v", err)
 			}
 
@@ -381,12 +381,12 @@ func runCacheHelperInvariantSuite(t *testing.T, store cachecore.Store, caseKey f
 				// Force non-numeric metadata so ParseInt always fails.
 				meta[j] = byte('a' + rng.Intn(26))
 			}
-			if err := cache.SetBytes(key+refreshMetaSuffix, meta, 2*time.Second); err != nil {
+			if err := cache.SetBytes(context.Background(), key+refreshMetaSuffix, meta, 2*time.Second); err != nil {
 				t.Fatalf("seed random malformed metadata failed: %v", err)
 			}
 
 			var calls atomic.Int64
-			body, err := cache.RefreshAheadBytes(key, 2*time.Second, time.Second, func() ([]byte, error) {
+			body, err := cache.RefreshAheadBytes(context.Background(), key, 2*time.Second, time.Second, func() ([]byte, error) {
 				calls.Add(1)
 				return []byte("refreshed"), nil
 			})
@@ -418,7 +418,7 @@ func runLockHelperInvariantSuite(t *testing.T, cache *Cache, driver cachecore.Dr
 	t.Helper()
 
 	t.Run("lock_unlock_missing_key_safe", func(t *testing.T) {
-		if err := cache.Unlock(caseKey("lock:missing")); err != nil {
+		if err := cache.Unlock(context.Background(), caseKey("lock:missing")); err != nil {
 			t.Fatalf("unlock missing key should be safe, got %v", err)
 		}
 	})
@@ -436,7 +436,7 @@ func runLockHelperInvariantSuite(t *testing.T, cache *Cache, driver cachecore.Dr
 			go func() {
 				defer wg.Done()
 				<-start
-				locked, err := cache.TryLock(key, ttl)
+				locked, err := cache.TryLock(context.Background(), key, ttl)
 				if err != nil {
 					errs <- err
 					return
@@ -477,25 +477,25 @@ func runLockHelperInvariantSuite(t *testing.T, cache *Cache, driver cachecore.Dr
 	t.Run("lock_timeout_and_context_cancellation", func(t *testing.T) {
 		holdTTL := lockTTLFor(driver)
 		timeoutKey := caseKey("lock:timeout")
-		locked, err := cache.TryLock(timeoutKey, holdTTL)
+		locked, err := cache.TryLock(context.Background(), timeoutKey, holdTTL)
 		if err != nil || !locked {
 			t.Fatalf("seed lock failed: locked=%v err=%v", locked, err)
 		}
 
-		locked, err = cache.Lock(timeoutKey, holdTTL, 80*time.Millisecond)
+		locked, err = cache.Lock(context.Background(), timeoutKey, holdTTL, 80*time.Millisecond)
 		if err == nil || locked {
 			t.Fatalf("expected lock timeout, got locked=%v err=%v", locked, err)
 		}
 
 		cancelKey := caseKey("lock:canceled")
-		locked, err = cache.TryLock(cancelKey, holdTTL)
+		locked, err = cache.TryLock(context.Background(), cancelKey, holdTTL)
 		if err != nil || !locked {
 			t.Fatalf("seed cancel lock failed: locked=%v err=%v", locked, err)
 		}
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
 		start := time.Now()
-		locked, err = cache.WithContext(ctx).Lock(cancelKey, holdTTL, 10*time.Millisecond)
+		locked, err = cache.Lock(ctx, cancelKey, holdTTL, 10*time.Millisecond)
 		elapsed := time.Since(start)
 		if err == nil || locked {
 			t.Fatalf("expected lock ctx cancellation, got locked=%v err=%v", locked, err)
@@ -511,28 +511,28 @@ func runLockHelperInvariantSuite(t *testing.T, cache *Cache, driver cachecore.Dr
 	t.Run("lock_ttl_expiry_requires_a_distinct_local_lifecycle", func(t *testing.T) {
 		key := caseKey("lock:expiry")
 		ttl := lockTTLFor(driver)
-		locked, err := cache.TryLock(key, ttl)
+		locked, err := cache.TryLock(context.Background(), key, ttl)
 		if err != nil || !locked {
 			t.Fatalf("seed try lock failed: locked=%v err=%v", locked, err)
 		}
 		time.Sleep(lockTTLWaitForExpiry(driver))
-		locked, err = cache.TryLock(key, ttl)
+		locked, err = cache.TryLock(context.Background(), key, ttl)
 		if err != nil || locked {
 			t.Fatalf("same Cache overlapped its local lifecycle after expiry: locked=%v err=%v", locked, err)
 		}
 		successor := NewCache(cache.Store())
-		locked, err = successor.TryLock(key, ttl)
+		locked, err = successor.TryLock(context.Background(), key, ttl)
 		if err != nil || !locked {
 			t.Fatalf("distinct lifecycle did not acquire after ttl expiry: locked=%v err=%v", locked, err)
 		}
-		if err := cache.Unlock(key); err != nil {
+		if err := cache.Unlock(context.Background(), key); err != nil {
 			t.Fatalf("stale local lifecycle release failed: %v", err)
 		}
 		contender := NewCache(cache.Store())
-		if locked, err := contender.TryLock(key, ttl); err != nil || locked {
+		if locked, err := contender.TryLock(context.Background(), key, ttl); err != nil || locked {
 			t.Fatalf("stale local lifecycle removed successor: locked=%v err=%v", locked, err)
 		}
-		if err := successor.Unlock(key); err != nil {
+		if err := successor.Unlock(context.Background(), key); err != nil {
 			t.Fatalf("successor release failed: %v", err)
 		}
 	})
@@ -541,22 +541,22 @@ func runLockHelperInvariantSuite(t *testing.T, cache *Cache, driver cachecore.Dr
 		key := caseKey("lock:stale-owner")
 		ttl := lockTTLFor(driver)
 		first := NewCache(cache.Store()).NewLockHandle(key, ttl)
-		if locked, err := first.Acquire(); err != nil || !locked {
+		if locked, err := first.Acquire(context.Background()); err != nil || !locked {
 			t.Fatalf("first owner acquire failed: locked=%v err=%v", locked, err)
 		}
 		time.Sleep(lockTTLWaitForExpiry(driver))
 		second := NewCache(cache.Store()).NewLockHandle(key, ttl)
-		if locked, err := second.Acquire(); err != nil || !locked {
+		if locked, err := second.Acquire(context.Background()); err != nil || !locked {
 			t.Fatalf("second owner acquire failed: locked=%v err=%v", locked, err)
 		}
-		if err := first.Release(); err != nil {
+		if err := first.Release(context.Background()); err != nil {
 			t.Fatalf("stale owner release failed: %v", err)
 		}
 		contender := NewCache(cache.Store()).NewLockHandle(key, ttl)
-		if locked, err := contender.Acquire(); err != nil || locked {
+		if locked, err := contender.Acquire(context.Background()); err != nil || locked {
 			t.Fatalf("stale owner removed successor lock: locked=%v err=%v", locked, err)
 		}
-		if err := second.Release(); err != nil {
+		if err := second.Release(context.Background()); err != nil {
 			t.Fatalf("second owner release failed: %v", err)
 		}
 	})
@@ -574,7 +574,7 @@ func runContextCancellationHelperInvariantSuite(t *testing.T, cache *Cache, driv
 		cancelGet()
 
 		start := time.Now()
-		_, ok, err := cache.WithContext(getCtx).GetBytes(caseKey("ctx:get"))
+		_, ok, err := cache.GetBytes(getCtx, caseKey("ctx:get"))
 		elapsed := time.Since(start)
 		if elapsed > maxElapsed {
 			t.Fatalf("GetContext should return promptly on pre-canceled ctx, took %v", elapsed)
@@ -591,7 +591,7 @@ func runContextCancellationHelperInvariantSuite(t *testing.T, cache *Cache, driv
 		cancelSet()
 
 		start = time.Now()
-		err = cache.WithContext(setCtx).SetBytes(caseKey("ctx:set"), []byte("v"), time.Minute)
+		err = cache.SetBytes(setCtx, caseKey("ctx:set"), []byte("v"), time.Minute)
 		elapsed = time.Since(start)
 		if elapsed > maxElapsed {
 			t.Fatalf("SetContext should return promptly on pre-canceled ctx, took %v", elapsed)
@@ -643,7 +643,7 @@ func runContextCancellationHelperInvariantSuite(t *testing.T, cache *Cache, driv
 		}
 
 		checkNoHiddenCallbackRetry("RefreshAheadContext", func(ctx context.Context, calls *atomic.Int64) error {
-			_, err := cache.WithContext(ctx).RefreshAheadBytes(caseKey("ctx:refresh"), time.Minute, 10*time.Second, func() ([]byte, error) {
+			_, err := cache.RefreshAheadBytes(ctx, caseKey("ctx:refresh"), time.Minute, 10*time.Second, func() ([]byte, error) {
 				calls.Add(1)
 				return []byte("v"), nil
 			})
@@ -651,7 +651,7 @@ func runContextCancellationHelperInvariantSuite(t *testing.T, cache *Cache, driv
 		})
 
 		checkNoHiddenCallbackRetry("RememberContext", func(ctx context.Context, calls *atomic.Int64) error {
-			_, err := cache.WithContext(ctx).RememberBytes(caseKey("ctx:remember"), time.Minute, func() ([]byte, error) {
+			_, err := cache.RememberBytes(ctx, caseKey("ctx:remember"), time.Minute, func() ([]byte, error) {
 				calls.Add(1)
 				return []byte("v"), nil
 			})
@@ -659,7 +659,7 @@ func runContextCancellationHelperInvariantSuite(t *testing.T, cache *Cache, driv
 		})
 
 		checkNoHiddenCallbackRetry("RememberContext[string]", func(ctx context.Context, calls *atomic.Int64) error {
-			_, err := Remember[string](cache.WithContext(ctx), caseKey("ctx:remember_string"), time.Minute, func() (string, error) {
+			_, err := Remember[string](ctx, cache, caseKey("ctx:remember_string"), time.Minute, func() (string, error) {
 				calls.Add(1)
 				return "v", nil
 			})
@@ -670,7 +670,7 @@ func runContextCancellationHelperInvariantSuite(t *testing.T, cache *Cache, driv
 			type payload struct {
 				Name string `json:"name"`
 			}
-			_, err := Remember[payload](cache.WithContext(ctx), caseKey("ctx:remember_json"), time.Minute, func() (payload, error) {
+			_, err := Remember[payload](ctx, cache, caseKey("ctx:remember_json"), time.Minute, func() (payload, error) {
 				calls.Add(1)
 				return payload{Name: "Ada"}, nil
 			})
@@ -678,7 +678,7 @@ func runContextCancellationHelperInvariantSuite(t *testing.T, cache *Cache, driv
 		})
 
 		checkNoHiddenCallbackRetry("RememberStaleContext", func(ctx context.Context, calls *atomic.Int64) error {
-			_, _, err := RememberStale[string](cache.WithContext(ctx), caseKey("ctx:remember_stale"), time.Minute, 2*time.Minute, func() (string, error) {
+			_, _, err := RememberStale[string](ctx, cache, caseKey("ctx:remember_stale"), time.Minute, 2*time.Minute, func() (string, error) {
 				calls.Add(1)
 				return "v", nil
 			})
@@ -725,21 +725,21 @@ func runLatencyAndTransientFaultHelperInvariantSuite(t *testing.T, base cachecor
 		}
 
 		check("RefreshAheadContext", func(ctx context.Context, calls *atomic.Int64) error {
-			_, err := cache.WithContext(ctx).RefreshAheadBytes(caseKey("net:slow:refresh"), time.Minute, 10*time.Second, func() ([]byte, error) {
+			_, err := cache.RefreshAheadBytes(ctx, caseKey("net:slow:refresh"), time.Minute, 10*time.Second, func() ([]byte, error) {
 				calls.Add(1)
 				return []byte("v"), nil
 			})
 			return err
 		})
 		check("RememberContext", func(ctx context.Context, calls *atomic.Int64) error {
-			_, err := cache.WithContext(ctx).RememberBytes(caseKey("net:slow:remember"), time.Minute, func() ([]byte, error) {
+			_, err := cache.RememberBytes(ctx, caseKey("net:slow:remember"), time.Minute, func() ([]byte, error) {
 				calls.Add(1)
 				return []byte("v"), nil
 			})
 			return err
 		})
 		check("RememberContext[string]", func(ctx context.Context, calls *atomic.Int64) error {
-			_, err := Remember[string](cache.WithContext(ctx), caseKey("net:slow:remember_string"), time.Minute, func() (string, error) {
+			_, err := Remember[string](ctx, cache, caseKey("net:slow:remember_string"), time.Minute, func() (string, error) {
 				calls.Add(1)
 				return "v", nil
 			})
@@ -749,7 +749,7 @@ func runLatencyAndTransientFaultHelperInvariantSuite(t *testing.T, base cachecor
 			type payload struct {
 				Name string `json:"name"`
 			}
-			_, err := Remember[payload](cache.WithContext(ctx), caseKey("net:slow:remember_json"), time.Minute, func() (payload, error) {
+			_, err := Remember[payload](ctx, cache, caseKey("net:slow:remember_json"), time.Minute, func() (payload, error) {
 				calls.Add(1)
 				return payload{Name: "Ada"}, nil
 			})
@@ -771,7 +771,7 @@ func runLatencyAndTransientFaultHelperInvariantSuite(t *testing.T, base cachecor
 		defer cancel()
 
 		start := time.Now()
-		locked, err := cache.WithContext(ctx).Lock(caseKey("net:slow:lock"), time.Second, 10*time.Millisecond)
+		locked, err := cache.Lock(ctx, caseKey("net:slow:lock"), time.Second, 10*time.Millisecond)
 		elapsed := time.Since(start)
 		if locked || !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatalf("expected lock timeout via ctx deadline, locked=%v err=%v", locked, err)
@@ -798,7 +798,7 @@ func runLatencyAndTransientFaultHelperInvariantSuite(t *testing.T, base cachecor
 		defer cancel()
 
 		start := time.Now()
-		res, err := cache.WithContext(ctx).RateLimit(caseKey("net:slow:rl"), 5, time.Minute)
+		res, err := cache.RateLimit(ctx, caseKey("net:slow:rl"), 5, time.Minute)
 		elapsed := time.Since(start)
 		if err == nil || res.Allowed || res.Count != 0 {
 			t.Fatalf("expected rate limit timeout error, allowed=%v count=%d err=%v", res.Allowed, res.Count, err)
@@ -826,7 +826,7 @@ func runLatencyAndTransientFaultHelperInvariantSuite(t *testing.T, base cachecor
 		cache := NewCache(flaky)
 
 		var refreshCalls atomic.Int64
-		_, err := cache.WithContext(context.Background()).RefreshAheadBytes(caseKey("net:flaky:refresh"), time.Minute, 10*time.Second, func() ([]byte, error) {
+		_, err := cache.RefreshAheadBytes(context.Background(), caseKey("net:flaky:refresh"), time.Minute, 10*time.Second, func() ([]byte, error) {
 			refreshCalls.Add(1)
 			return []byte("v"), nil
 		})
@@ -838,7 +838,7 @@ func runLatencyAndTransientFaultHelperInvariantSuite(t *testing.T, base cachecor
 		}
 
 		var rememberCalls atomic.Int64
-		_, err = cache.WithContext(context.Background()).RememberBytes(caseKey("net:flaky:remember"), time.Minute, func() ([]byte, error) {
+		_, err = cache.RememberBytes(context.Background(), caseKey("net:flaky:remember"), time.Minute, func() ([]byte, error) {
 			rememberCalls.Add(1)
 			return []byte("v"), nil
 		})
@@ -849,12 +849,12 @@ func runLatencyAndTransientFaultHelperInvariantSuite(t *testing.T, base cachecor
 			t.Fatalf("remember callback should not run on get error, got %d", rememberCalls.Load())
 		}
 
-		locked, err := cache.WithContext(context.Background()).Lock(caseKey("net:flaky:lock"), time.Second, 10*time.Millisecond)
+		locked, err := cache.Lock(context.Background(), caseKey("net:flaky:lock"), time.Second, 10*time.Millisecond)
 		if !errors.Is(err, injected) || locked {
 			t.Fatalf("expected injected lock error without retries, locked=%v err=%v", locked, err)
 		}
 
-		res, err := cache.WithContext(context.Background()).RateLimit(caseKey("net:flaky:rl"), 5, time.Minute)
+		res, err := cache.RateLimit(context.Background(), caseKey("net:flaky:rl"), 5, time.Minute)
 		if !errors.Is(err, injected) || res.Allowed || res.Count != 0 {
 			t.Fatalf("expected injected rate-limit error, allowed=%v count=%d err=%v", res.Allowed, res.Count, err)
 		}
@@ -870,12 +870,12 @@ func runLatencyAndTransientFaultHelperInvariantSuite(t *testing.T, base cachecor
 		}
 
 		// Subsequent explicit calls should succeed once transient errors are exhausted.
-		if _, err := cache.WithContext(context.Background()).RememberBytes(caseKey("net:flaky:remember"), time.Minute, func() ([]byte, error) {
+		if _, err := cache.RememberBytes(context.Background(), caseKey("net:flaky:remember"), time.Minute, func() ([]byte, error) {
 			return []byte("ok"), nil
 		}); err != nil {
 			t.Fatalf("expected remember success after transient error exhausted, got %v", err)
 		}
-		if _, err := cache.WithContext(context.Background()).RefreshAheadBytes(caseKey("net:flaky:refresh"), time.Minute, 10*time.Second, func() ([]byte, error) {
+		if _, err := cache.RefreshAheadBytes(context.Background(), caseKey("net:flaky:refresh"), time.Minute, 10*time.Second, func() ([]byte, error) {
 			return []byte("ok"), nil
 		}); err != nil {
 			t.Fatalf("expected refresh ahead success after transient error exhausted, got %v", err)
@@ -914,7 +914,7 @@ func runRateLimitHelperInvariantSuite(t *testing.T, cache *Cache, driver cacheco
 		alignRateLimitWindowStart(window)
 		var prevCount int64
 		for i := 0; i < 4; i++ {
-			res, err := cache.RateLimit(key, limit, window)
+			res, err := cache.RateLimit(context.Background(), key, limit, window)
 			if err != nil {
 				t.Fatalf("rate limit call %d failed: %v", i+1, err)
 			}
@@ -946,14 +946,14 @@ func runRateLimitHelperInvariantSuite(t *testing.T, cache *Cache, driver cacheco
 	t.Run("rate_limit_window_rollover_resets_count", func(t *testing.T) {
 		key := caseKey("rl:reset")
 		window := rateLimitWindowFor(driver)
-		res, err := cache.RateLimit(key, 1, window)
+		res, err := cache.RateLimit(context.Background(), key, 1, window)
 		if err != nil {
 			t.Fatalf("first rate limit call failed: %v", err)
 		}
 		if !noOp && (!res.Allowed || res.Count != 1) {
 			t.Fatalf("expected first call allowed count=1, got allowed=%v count=%d", res.Allowed, res.Count)
 		}
-		res, err = cache.RateLimit(key, 1, window)
+		res, err = cache.RateLimit(context.Background(), key, 1, window)
 		if err != nil {
 			t.Fatalf("second rate limit call failed: %v", err)
 		}
@@ -963,7 +963,7 @@ func runRateLimitHelperInvariantSuite(t *testing.T, cache *Cache, driver cacheco
 
 		time.Sleep(rateLimitResetWaitFor(driver, window))
 
-		res, err = cache.RateLimit(key, 1, window)
+		res, err = cache.RateLimit(context.Background(), key, 1, window)
 		if err != nil {
 			t.Fatalf("post-reset rate limit call failed: %v", err)
 		}
@@ -989,16 +989,16 @@ func runRefreshAheadHelperInvariantSuite(t *testing.T, cache *Cache, driver cach
 
 	t.Run("refresh_ahead_miss_writes_value_and_metadata", func(t *testing.T) {
 		key := caseKey("ra:miss-meta")
-		body, err := cache.RefreshAheadBytes(key, ttl, refreshAhead, func() ([]byte, error) {
+		body, err := cache.RefreshAheadBytes(context.Background(), key, ttl, refreshAhead, func() ([]byte, error) {
 			return []byte("v1"), nil
 		})
 		if err != nil || string(body) != "v1" {
 			t.Fatalf("refresh ahead miss failed: body=%q err=%v", string(body), err)
 		}
-		if _, ok, err := cache.GetBytes(key); err != nil || !ok {
+		if _, ok, err := cache.GetBytes(context.Background(), key); err != nil || !ok {
 			t.Fatalf("expected value written on miss, ok=%v err=%v", ok, err)
 		}
-		meta, ok, err := cache.GetBytes(key + refreshMetaSuffix)
+		meta, ok, err := cache.GetBytes(context.Background(), key+refreshMetaSuffix)
 		if err != nil || !ok {
 			t.Fatalf("expected metadata written on miss, ok=%v err=%v", ok, err)
 		}
@@ -1010,7 +1010,7 @@ func runRefreshAheadHelperInvariantSuite(t *testing.T, cache *Cache, driver cach
 	t.Run("refresh_ahead_hit_async_success_updates_value", func(t *testing.T) {
 		key := caseKey("ra:async-success")
 		calls := int64(0)
-		_, err := cache.RefreshAheadBytes(key, ttl, refreshAhead, func() ([]byte, error) {
+		_, err := cache.RefreshAheadBytes(context.Background(), key, ttl, refreshAhead, func() ([]byte, error) {
 			atomic.AddInt64(&calls, 1)
 			return []byte("v1"), nil
 		})
@@ -1020,7 +1020,7 @@ func runRefreshAheadHelperInvariantSuite(t *testing.T, cache *Cache, driver cach
 		time.Sleep(nearExpirySleep)
 
 		done := make(chan struct{}, 1)
-		body, err := cache.RefreshAheadBytes(key, ttl, refreshAhead, func() ([]byte, error) {
+		body, err := cache.RefreshAheadBytes(context.Background(), key, ttl, refreshAhead, func() ([]byte, error) {
 			atomic.AddInt64(&calls, 1)
 			select {
 			case done <- struct{}{}:
@@ -1042,7 +1042,7 @@ func runRefreshAheadHelperInvariantSuite(t *testing.T, cache *Cache, driver cach
 
 		deadline := time.Now().Add(asyncWait)
 		for {
-			got, ok, err := cache.GetBytes(key)
+			got, ok, err := cache.GetBytes(context.Background(), key)
 			if err == nil && ok && string(got) == "v2" {
 				break
 			}
@@ -1058,7 +1058,7 @@ func runRefreshAheadHelperInvariantSuite(t *testing.T, cache *Cache, driver cach
 
 	t.Run("refresh_ahead_async_error_keeps_existing_value", func(t *testing.T) {
 		key := caseKey("ra:async-error")
-		_, err := cache.RefreshAheadBytes(key, ttl, refreshAhead, func() ([]byte, error) {
+		_, err := cache.RefreshAheadBytes(context.Background(), key, ttl, refreshAhead, func() ([]byte, error) {
 			return []byte("v1"), nil
 		})
 		if err != nil {
@@ -1067,7 +1067,7 @@ func runRefreshAheadHelperInvariantSuite(t *testing.T, cache *Cache, driver cach
 		time.Sleep(nearExpirySleep)
 
 		done := make(chan struct{}, 1)
-		body, err := cache.RefreshAheadBytes(key, ttl, refreshAhead, func() ([]byte, error) {
+		body, err := cache.RefreshAheadBytes(context.Background(), key, ttl, refreshAhead, func() ([]byte, error) {
 			select {
 			case done <- struct{}{}:
 			default:
@@ -1086,7 +1086,7 @@ func runRefreshAheadHelperInvariantSuite(t *testing.T, cache *Cache, driver cach
 			t.Fatalf("expected async failing callback to run")
 		}
 		time.Sleep(50 * time.Millisecond)
-		got, ok, err := cache.GetBytes(key)
+		got, ok, err := cache.GetBytes(context.Background(), key)
 		if err != nil || !ok || string(got) != "v1" {
 			t.Fatalf("expected existing value to remain after async error, ok=%v body=%q err=%v", ok, string(got), err)
 		}
@@ -1103,7 +1103,7 @@ func runRememberStaleDeeperInvariantSuite(t *testing.T, cache *Cache, driver cac
 		}
 		freshTTL, staleTTL, waitFreshExpire, waitStaleExpire := rememberStaleTTLProfile(driver)
 		key := caseKey("stale:independent-expiry")
-		val, usedStale, err := cache.RememberStaleBytes(key, freshTTL, staleTTL, func() ([]byte, error) {
+		val, usedStale, err := cache.RememberStaleBytes(context.Background(), key, freshTTL, staleTTL, func() ([]byte, error) {
 			return []byte("seed"), nil
 		})
 		if err != nil || usedStale || string(val) != "seed" {
@@ -1111,7 +1111,7 @@ func runRememberStaleDeeperInvariantSuite(t *testing.T, cache *Cache, driver cac
 		}
 		time.Sleep(waitFreshExpire)
 
-		val, usedStale, err = cache.RememberStaleBytes(key, freshTTL, staleTTL, func() ([]byte, error) {
+		val, usedStale, err = cache.RememberStaleBytes(context.Background(), key, freshTTL, staleTTL, func() ([]byte, error) {
 			return nil, errors.New("upstream down")
 		})
 		if err != nil || !usedStale || string(val) != "seed" {
@@ -1120,7 +1120,7 @@ func runRememberStaleDeeperInvariantSuite(t *testing.T, cache *Cache, driver cac
 
 		time.Sleep(waitStaleExpire)
 		expected := errors.New("upstream down again")
-		_, usedStale, err = cache.RememberStaleBytes(key, freshTTL, staleTTL, func() ([]byte, error) {
+		_, usedStale, err = cache.RememberStaleBytes(context.Background(), key, freshTTL, staleTTL, func() ([]byte, error) {
 			return nil, expected
 		})
 		if usedStale {
@@ -1136,13 +1136,13 @@ func runRememberStaleDeeperInvariantSuite(t *testing.T, cache *Cache, driver cac
 			t.Skip("null store does not persist stale key")
 		}
 		key := caseKey("stale:join-errors")
-		seedVal, usedStale, err := cache.RememberStaleBytes(key, time.Second, 2*time.Second, func() ([]byte, error) {
+		seedVal, usedStale, err := cache.RememberStaleBytes(context.Background(), key, time.Second, 2*time.Second, func() ([]byte, error) {
 			return []byte("seed"), nil
 		})
 		if err != nil || usedStale || string(seedVal) != "seed" {
 			t.Fatalf("seed remember stale failed: usedStale=%v val=%q err=%v", usedStale, string(seedVal), err)
 		}
-		if err := cache.Delete(key); err != nil {
+		if err := cache.Delete(context.Background(), key); err != nil {
 			t.Fatalf("delete fresh key failed: %v", err)
 		}
 
@@ -1154,7 +1154,7 @@ func runRememberStaleDeeperInvariantSuite(t *testing.T, cache *Cache, driver cac
 		}
 		wrappedCache := NewCache(wrapped)
 		loaderErr := errors.New("loader failed")
-		_, usedStale, err = wrappedCache.RememberStaleBytes(key, time.Second, 2*time.Second, func() ([]byte, error) {
+		_, usedStale, err = wrappedCache.RememberStaleBytes(context.Background(), key, time.Second, 2*time.Second, func() ([]byte, error) {
 			return nil, loaderErr
 		})
 		if usedStale {
@@ -1171,13 +1171,13 @@ func runBatchHelperInvariantSuite(t *testing.T, cache *Cache, driver cachecore.D
 	t.Helper()
 
 	t.Run("batch_get_partial_miss_and_empty_inputs", func(t *testing.T) {
-		if err := cache.BatchSetBytes(map[string][]byte{
+		if err := cache.BatchSetBytes(context.Background(), map[string][]byte{
 			caseKey("batch:a"): []byte("1"),
 			caseKey("batch:b"): []byte("2"),
 		}, time.Second); err != nil {
 			t.Fatalf("batch set failed: %v", err)
 		}
-		got, err := cache.BatchGetBytes(caseKey("batch:a"), caseKey("batch:b"), caseKey("batch:missing"))
+		got, err := cache.BatchGetBytes(context.Background(), caseKey("batch:a"), caseKey("batch:b"), caseKey("batch:missing"))
 		if err != nil {
 			t.Fatalf("batch get failed: %v", err)
 		}
@@ -1193,11 +1193,11 @@ func runBatchHelperInvariantSuite(t *testing.T, cache *Cache, driver cachecore.D
 				t.Fatalf("missing key should be omitted")
 			}
 		}
-		empty, err := cache.BatchGetBytes()
+		empty, err := cache.BatchGetBytes(context.Background())
 		if err != nil || len(empty) != 0 {
 			t.Fatalf("empty batch get should return empty map, len=%d err=%v", len(empty), err)
 		}
-		if err := cache.BatchSetBytes(map[string][]byte{}, time.Second); err != nil {
+		if err := cache.BatchSetBytes(context.Background(), map[string][]byte{}, time.Second); err != nil {
 			t.Fatalf("empty batch set should succeed, got %v", err)
 		}
 	})
@@ -1209,10 +1209,10 @@ func runBatchHelperInvariantSuite(t *testing.T, cache *Cache, driver cachecore.D
 		defaultTTL, wait := batchDefaultTTLProfile(driver)
 		bc := NewCacheWithTTL(cache.Store(), defaultTTL)
 		key := caseKey("batch:default-ttl")
-		if err := bc.BatchSetBytes(map[string][]byte{key: []byte("v")}, 0); err != nil {
+		if err := bc.BatchSetBytes(context.Background(), map[string][]byte{key: []byte("v")}, 0); err != nil {
 			t.Fatalf("batch set with default ttl failed: %v", err)
 		}
-		if _, ok, err := bc.GetBytes(key); err != nil || !ok {
+		if _, ok, err := bc.GetBytes(context.Background(), key); err != nil || !ok {
 			t.Fatalf("expected batch-set key before expiry, ok=%v err=%v", ok, err)
 		}
 		if err := waitForCacheKeyMiss(bc, key, wait); err != nil {
@@ -1227,7 +1227,7 @@ func runCounterHelperInvariantSuite(t *testing.T, cache *Cache, driver cachecore
 
 	t.Run("counter_init_and_signed_delta_semantics", func(t *testing.T) {
 		key := caseKey("counter:signed")
-		v, err := cache.Increment(key, 3, time.Second)
+		v, err := cache.Increment(context.Background(), key, 3, time.Second)
 		if err != nil {
 			t.Fatalf("increment failed: %v", err)
 		}
@@ -1240,19 +1240,19 @@ func runCounterHelperInvariantSuite(t *testing.T, cache *Cache, driver cachecore
 		if v != 3 {
 			t.Fatalf("expected 3 after first increment, got %d", v)
 		}
-		v, err = cache.Increment(key, -1, time.Second)
+		v, err = cache.Increment(context.Background(), key, -1, time.Second)
 		if err != nil || v != 2 {
 			t.Fatalf("increment negative delta failed: v=%d err=%v", v, err)
 		}
-		v, err = cache.Decrement(key, 1, time.Second)
+		v, err = cache.Decrement(context.Background(), key, 1, time.Second)
 		if err != nil || v != 1 {
 			t.Fatalf("decrement failed: v=%d err=%v", v, err)
 		}
-		v, err = cache.Decrement(key, -2, time.Second)
+		v, err = cache.Decrement(context.Background(), key, -2, time.Second)
 		if err != nil || v != 3 {
 			t.Fatalf("decrement negative delta should increment: v=%d err=%v", v, err)
 		}
-		v, err = cache.Increment(key, 0, time.Second)
+		v, err = cache.Increment(context.Background(), key, 0, time.Second)
 		if err != nil || v != 3 {
 			t.Fatalf("zero delta should preserve count: v=%d err=%v", v, err)
 		}
@@ -1264,19 +1264,19 @@ func runCounterHelperInvariantSuite(t *testing.T, cache *Cache, driver cachecore
 		}
 		ttl, beforeRefresh, afterOriginalExpiry, afterRefreshedExpiry := counterTTLRefreshProfile(driver)
 		key := caseKey("counter:ttl-refresh")
-		if _, err := cache.Increment(key, 1, ttl); err != nil {
+		if _, err := cache.Increment(context.Background(), key, 1, ttl); err != nil {
 			t.Fatalf("seed increment failed: %v", err)
 		}
 		time.Sleep(beforeRefresh)
-		if _, err := cache.Increment(key, 1, ttl); err != nil {
+		if _, err := cache.Increment(context.Background(), key, 1, ttl); err != nil {
 			t.Fatalf("refresh increment failed: %v", err)
 		}
 		time.Sleep(afterOriginalExpiry)
-		if _, ok, err := cache.GetBytes(key); err != nil || !ok {
+		if _, ok, err := cache.GetBytes(context.Background(), key); err != nil || !ok {
 			t.Fatalf("expected counter to survive original ttl due to refresh, ok=%v err=%v", ok, err)
 		}
 		time.Sleep(afterRefreshedExpiry)
-		if _, ok, err := cache.GetBytes(key); err != nil || ok {
+		if _, ok, err := cache.GetBytes(context.Background(), key); err != nil || ok {
 			t.Fatalf("expected counter to expire after refreshed ttl, ok=%v err=%v", ok, err)
 		}
 	})
@@ -1298,11 +1298,11 @@ func runDriverFactoryInvariantSuite(t *testing.T, fx storeFactory) {
 		key := "factory_scope:rl"
 		window := rateLimitWindowFor(driver)
 
-		resA, err := ca.RateLimit(key, 10, window)
+		resA, err := ca.RateLimit(context.Background(), key, 10, window)
 		if err != nil {
 			t.Fatalf("rate limit on storeA failed: %v", err)
 		}
-		resB, err := cb.RateLimit(key, 10, window)
+		resB, err := cb.RateLimit(context.Background(), key, 10, window)
 		if err != nil {
 			t.Fatalf("rate limit on storeB failed: %v", err)
 		}
@@ -1337,33 +1337,33 @@ func runDriverFactoryInvariantSuite(t *testing.T, fx storeFactory) {
 		ca := NewCache(storeA)
 		cb := NewCache(storeB)
 		key := "prefix:shared"
-		if err := ca.SetBytes(key, []byte("A"), time.Second); err != nil {
+		if err := ca.SetBytes(context.Background(), key, []byte("A"), time.Second); err != nil {
 			t.Fatalf("set A failed: %v", err)
 		}
-		if err := cb.SetBytes(key, []byte("B"), time.Second); err != nil {
+		if err := cb.SetBytes(context.Background(), key, []byte("B"), time.Second); err != nil {
 			t.Fatalf("set B failed: %v", err)
 		}
-		if got, ok, err := ca.GetBytes(key); err != nil || !ok || string(got) != "A" {
+		if got, ok, err := ca.GetBytes(context.Background(), key); err != nil || !ok || string(got) != "A" {
 			t.Fatalf("expected prefix A value, ok=%v body=%q err=%v", ok, string(got), err)
 		}
-		if got, ok, err := cb.GetBytes(key); err != nil || !ok || string(got) != "B" {
+		if got, ok, err := cb.GetBytes(context.Background(), key); err != nil || !ok || string(got) != "B" {
 			t.Fatalf("expected prefix B value, ok=%v body=%q err=%v", ok, string(got), err)
 		}
 
-		if err := ca.Delete(key); err != nil {
+		if err := ca.Delete(context.Background(), key); err != nil {
 			t.Fatalf("delete in prefix A failed: %v", err)
 		}
-		if _, ok, err := ca.GetBytes(key); err != nil || ok {
+		if _, ok, err := ca.GetBytes(context.Background(), key); err != nil || ok {
 			t.Fatalf("expected key deleted in prefix A only, ok=%v err=%v", ok, err)
 		}
-		if got, ok, err := cb.GetBytes(key); err != nil || !ok || string(got) != "B" {
+		if got, ok, err := cb.GetBytes(context.Background(), key); err != nil || !ok || string(got) != "B" {
 			t.Fatalf("expected prefix B key untouched by prefix A delete, ok=%v body=%q err=%v", ok, string(got), err)
 		}
 
-		if err := cb.Flush(); err != nil {
+		if err := cb.Flush(context.Background()); err != nil {
 			t.Fatalf("flush prefix B failed: %v", err)
 		}
-		if _, ok, err := cb.GetBytes(key); err != nil || ok {
+		if _, ok, err := cb.GetBytes(context.Background(), key); err != nil || ok {
 			t.Fatalf("expected prefix B flush to clear its key only, ok=%v err=%v", ok, err)
 		}
 	})
@@ -1386,47 +1386,47 @@ func runDriverFactoryInvariantSuite(t *testing.T, fx storeFactory) {
 		t.Run("lock_keys", func(t *testing.T) {
 			key := "prefix:helper:lock"
 			ttl := lockTTLFor(driver)
-			lockedA, err := ca.TryLock(key, ttl)
+			lockedA, err := ca.TryLock(context.Background(), key, ttl)
 			if err != nil || !lockedA {
 				t.Fatalf("storeA try lock failed: locked=%v err=%v", lockedA, err)
 			}
-			t.Cleanup(func() { _ = ca.Unlock(key) })
+			t.Cleanup(func() { _ = ca.Unlock(context.Background(), key) })
 
-			lockedB, err := cb.TryLock(key, ttl)
+			lockedB, err := cb.TryLock(context.Background(), key, ttl)
 			if err != nil || !lockedB {
 				t.Fatalf("storeB try lock should not conflict across prefixes: locked=%v err=%v", lockedB, err)
 			}
-			t.Cleanup(func() { _ = cb.Unlock(key) })
+			t.Cleanup(func() { _ = cb.Unlock(context.Background(), key) })
 		})
 
 		t.Run("refresh_metadata_keys", func(t *testing.T) {
 			key := "prefix:helper:refresh"
-			if _, err := ca.RefreshAheadBytes(key, time.Minute, 10*time.Second, func() ([]byte, error) {
+			if _, err := ca.RefreshAheadBytes(context.Background(), key, time.Minute, 10*time.Second, func() ([]byte, error) {
 				return []byte("v"), nil
 			}); err != nil {
 				t.Fatalf("refresh ahead seed failed: %v", err)
 			}
 
-			if _, ok, err := ca.WithContext(ctx).GetBytes(key + refreshMetaSuffix); err != nil || !ok {
+			if _, ok, err := ca.GetBytes(ctx, key+refreshMetaSuffix); err != nil || !ok {
 				t.Fatalf("expected refresh metadata in prefix A, ok=%v err=%v", ok, err)
 			}
-			if _, ok, err := cb.WithContext(ctx).GetBytes(key + refreshMetaSuffix); err != nil || ok {
+			if _, ok, err := cb.GetBytes(ctx, key+refreshMetaSuffix); err != nil || ok {
 				t.Fatalf("expected no refresh metadata leak into prefix B, ok=%v err=%v", ok, err)
 			}
 		})
 
 		t.Run("stale_suffix_keys", func(t *testing.T) {
 			key := "prefix:helper:stale"
-			if _, usedStale, err := ca.RememberStaleBytes(key, time.Minute, 2*time.Minute, func() ([]byte, error) {
+			if _, usedStale, err := ca.RememberStaleBytes(context.Background(), key, time.Minute, 2*time.Minute, func() ([]byte, error) {
 				return []byte("seed"), nil
 			}); err != nil || usedStale {
 				t.Fatalf("remember stale seed failed: usedStale=%v err=%v", usedStale, err)
 			}
 
-			if _, ok, err := ca.WithContext(ctx).GetBytes(key + staleSuffix); err != nil || !ok {
+			if _, ok, err := ca.GetBytes(ctx, key+staleSuffix); err != nil || !ok {
 				t.Fatalf("expected stale key in prefix A, ok=%v err=%v", ok, err)
 			}
-			if _, ok, err := cb.WithContext(ctx).GetBytes(key + staleSuffix); err != nil || ok {
+			if _, ok, err := cb.GetBytes(ctx, key+staleSuffix); err != nil || ok {
 				t.Fatalf("expected no stale key leak into prefix B, ok=%v err=%v", ok, err)
 			}
 		})
@@ -1436,11 +1436,11 @@ func runDriverFactoryInvariantSuite(t *testing.T, fx storeFactory) {
 			window := rateLimitWindowFor(driver)
 			alignRateLimitWindowStart(window)
 
-			resA, err := ca.RateLimit(key, 10, window)
+			resA, err := ca.RateLimit(context.Background(), key, 10, window)
 			if err != nil {
 				t.Fatalf("rate limit A failed: %v", err)
 			}
-			resB, err := cb.RateLimit(key, 10, window)
+			resB, err := cb.RateLimit(context.Background(), key, 10, window)
 			if err != nil {
 				t.Fatalf("rate limit B failed: %v", err)
 			}
@@ -1470,10 +1470,10 @@ func runDriverFactoryInvariantSuite(t *testing.T, fx storeFactory) {
 
 		comboCache := NewCache(storeCombo)
 
-		if err := comboCache.SetBytes("shape:combo", []byte("payload"), time.Second); err != nil {
+		if err := comboCache.SetBytes(context.Background(), "shape:combo", []byte("payload"), time.Second); err != nil {
 			t.Fatalf("combo set failed: %v", err)
 		}
-		got, ok, err := comboCache.GetBytes("shape:combo")
+		got, ok, err := comboCache.GetBytes(context.Background(), "shape:combo")
 		if err != nil || !ok || string(got) != "payload" {
 			t.Fatalf("combo round-trip failed: ok=%v body=%q err=%v", ok, string(got), err)
 		}
@@ -1486,10 +1486,10 @@ func runDriverFactoryInvariantSuite(t *testing.T, fx storeFactory) {
 			if _, err := rng.Read(payload); err != nil {
 				t.Fatalf("random payload gen failed: %v", err)
 			}
-			if err := comboCache.SetBytes(key, payload, time.Second); err != nil {
+			if err := comboCache.SetBytes(context.Background(), key, payload, time.Second); err != nil {
 				t.Fatalf("combo random set failed (i=%d size=%d): %v", i, size, err)
 			}
-			got, ok, err := comboCache.GetBytes(key)
+			got, ok, err := comboCache.GetBytes(context.Background(), key)
 			if err != nil || !ok {
 				t.Fatalf("combo random get failed (i=%d): ok=%v err=%v", i, ok, err)
 			}
@@ -1512,10 +1512,10 @@ func runDriverFactoryInvariantSuite(t *testing.T, fx storeFactory) {
 			}
 
 			key := "shape:combo:large-binary"
-			if err := comboCache.SetBytes(key, payload, 2*time.Second); err != nil {
+			if err := comboCache.SetBytes(context.Background(), key, payload, 2*time.Second); err != nil {
 				t.Fatalf("large binary combo set failed (driver=%s size=%d): %v", driver, largeSize, err)
 			}
-			got, ok, err := comboCache.GetBytes(key)
+			got, ok, err := comboCache.GetBytes(context.Background(), key)
 			if err != nil || !ok {
 				t.Fatalf("large binary combo get failed (driver=%s): ok=%v err=%v", driver, ok, err)
 			}
@@ -1527,10 +1527,10 @@ func runDriverFactoryInvariantSuite(t *testing.T, fx storeFactory) {
 		storeMax, cleanupMax := fx.new(t, testWithPrefix("itest_shape_max"), testWithMaxValueBytes(16))
 		t.Cleanup(cleanupMax)
 		maxCache := NewCache(storeMax)
-		if err := maxCache.SetBytes("shape:max:eq", []byte("1234567890abcdef"), time.Second); err != nil {
+		if err := maxCache.SetBytes(context.Background(), "shape:max:eq", []byte("1234567890abcdef"), time.Second); err != nil {
 			t.Fatalf("expected exact max value to succeed, got %v", err)
 		}
-		if err := maxCache.SetBytes("shape:max:gt", []byte("1234567890abcdefg"), time.Second); !errors.Is(err, ErrValueTooLarge) {
+		if err := maxCache.SetBytes(context.Background(), "shape:max:gt", []byte("1234567890abcdefg"), time.Second); !errors.Is(err, ErrValueTooLarge) {
 			t.Fatalf("expected ErrValueTooLarge for max+1, got %v", err)
 		}
 
@@ -1539,10 +1539,10 @@ func runDriverFactoryInvariantSuite(t *testing.T, fx storeFactory) {
 		rawCompressedCache := NewCache(storeCorruptBase)
 		compressedStore := IntegrationWrapShapingStore(storeCorruptBase, CompressionGzip, 0)
 		compressedCache := NewCache(compressedStore)
-		if err := rawCompressedCache.SetBytes("shape:corrupt:gzip", []byte("CMP1gnot-gzip"), time.Second); err != nil {
+		if err := rawCompressedCache.SetBytes(context.Background(), "shape:corrupt:gzip", []byte("CMP1gnot-gzip"), time.Second); err != nil {
 			t.Fatalf("seed corrupt compressed payload failed: %v", err)
 		}
-		if _, ok, err := compressedCache.GetBytes("shape:corrupt:gzip"); !errors.Is(err, ErrCorruptCompression) || ok {
+		if _, ok, err := compressedCache.GetBytes(context.Background(), "shape:corrupt:gzip"); !errors.Is(err, ErrCorruptCompression) || ok {
 			t.Fatalf("expected corrupt compression error, ok=%v err=%v", ok, err)
 		}
 
@@ -1554,10 +1554,10 @@ func runDriverFactoryInvariantSuite(t *testing.T, fx storeFactory) {
 			t.Fatalf("construct encrypting wrapper failed: %v", err)
 		}
 		encryptedCache := NewCache(encryptedStore)
-		if err := rawEncryptedCache.SetBytes("shape:corrupt:enc", []byte{'E', 'N', 'C', '1', 12, 1, 2, 3}, time.Second); err != nil {
+		if err := rawEncryptedCache.SetBytes(context.Background(), "shape:corrupt:enc", []byte{'E', 'N', 'C', '1', 12, 1, 2, 3}, time.Second); err != nil {
 			t.Fatalf("seed corrupt encrypted payload failed: %v", err)
 		}
-		if _, ok, err := encryptedCache.GetBytes("shape:corrupt:enc"); !errors.Is(err, ErrDecryptFailed) || ok {
+		if _, ok, err := encryptedCache.GetBytes(context.Background(), "shape:corrupt:enc"); !errors.Is(err, ErrDecryptFailed) || ok {
 			t.Fatalf("expected decrypt failure, ok=%v err=%v", ok, err)
 		}
 
@@ -1568,10 +1568,10 @@ func runDriverFactoryInvariantSuite(t *testing.T, fx storeFactory) {
 				for i := range near {
 					near[i] = byte(i)
 				}
-				if err := rawCompressedCache.SetBytes("shape:backend:memcached:near", near, time.Second); err != nil {
+				if err := rawCompressedCache.SetBytes(context.Background(), "shape:backend:memcached:near", near, time.Second); err != nil {
 					t.Fatalf("expected near-limit memcached payload to succeed, got %v", err)
 				}
-				if got, ok, err := rawCompressedCache.GetBytes("shape:backend:memcached:near"); err != nil || !ok || !bytes.Equal(got, near) {
+				if got, ok, err := rawCompressedCache.GetBytes(context.Background(), "shape:backend:memcached:near"); err != nil || !ok || !bytes.Equal(got, near) {
 					t.Fatalf("memcached near-limit round-trip failed: ok=%v err=%v", ok, err)
 				}
 
@@ -1579,7 +1579,7 @@ func runDriverFactoryInvariantSuite(t *testing.T, fx storeFactory) {
 				for i := range over {
 					over[i] = byte(i)
 				}
-				if err := rawCompressedCache.SetBytes("shape:backend:memcached:over", over, time.Second); err == nil {
+				if err := rawCompressedCache.SetBytes(context.Background(), "shape:backend:memcached:over", over, time.Second); err == nil {
 					t.Fatalf("expected memcached oversized payload error")
 				}
 
@@ -1588,10 +1588,10 @@ func runDriverFactoryInvariantSuite(t *testing.T, fx storeFactory) {
 				for i := range near {
 					near[i] = byte(i)
 				}
-				if err := rawCompressedCache.SetBytes("shape:backend:dynamo:near", near, time.Second); err != nil {
+				if err := rawCompressedCache.SetBytes(context.Background(), "shape:backend:dynamo:near", near, time.Second); err != nil {
 					t.Fatalf("expected near-limit dynamo payload to succeed, got %v", err)
 				}
-				if got, ok, err := rawCompressedCache.GetBytes("shape:backend:dynamo:near"); err != nil || !ok || !bytes.Equal(got, near) {
+				if got, ok, err := rawCompressedCache.GetBytes(context.Background(), "shape:backend:dynamo:near"); err != nil || !ok || !bytes.Equal(got, near) {
 					t.Fatalf("dynamo near-limit round-trip failed: ok=%v err=%v", ok, err)
 				}
 
@@ -1599,7 +1599,7 @@ func runDriverFactoryInvariantSuite(t *testing.T, fx storeFactory) {
 				for i := range over {
 					over[i] = byte(i)
 				}
-				if err := rawCompressedCache.SetBytes("shape:backend:dynamo:over", over, time.Second); err == nil {
+				if err := rawCompressedCache.SetBytes(context.Background(), "shape:backend:dynamo:over", over, time.Second); err == nil {
 					t.Fatalf("expected dynamo oversized payload error")
 				}
 
@@ -1906,7 +1906,7 @@ func waitForStoreKeyMiss(ctx context.Context, store cachecore.Store, key string,
 func waitForCacheKeyMiss(c *Cache, key string, maxWait time.Duration) error {
 	deadline := time.Now().Add(maxWait)
 	for {
-		_, ok, err := c.GetBytes(key)
+		_, ok, err := c.GetBytes(context.Background(), key)
 		if err != nil {
 			return err
 		}

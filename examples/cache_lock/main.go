@@ -14,9 +14,9 @@ func main() {
 	// Example: lock with timeout
 	ctx := context.Background()
 	c := cache.NewCache(cache.NewMemoryStore(ctx))
-	locked, err := c.Lock("job:sync", 10*time.Second, time.Second)
+	locked, err := c.Lock(ctx, "job:sync", 10*time.Second, time.Second)
 	fmt.Println(err == nil, locked) // true true
 	if locked {
-		_ = c.Unlock("job:sync")
+		_ = c.Unlock(ctx, "job:sync")
 	}
 }

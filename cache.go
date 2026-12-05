@@ -19,7 +19,6 @@ type Cache struct {
 	store       cachecore.Store
 	defaultTTL  time.Duration
 	observer    Observer
-	ctx         context.Context
 	lockOwner   *cacheLockOwner
 	directLocks *cacheDirectLocks
 }
@@ -148,14 +147,6 @@ func NewCacheWithTTL(store cachecore.Store, defaultTTL time.Duration) *Cache {
 	}
 }
 
-// WithContext returns a derived cache handle that binds ctx to subsequent operations.
-// @group Core
-func (c *Cache) WithContext(ctx context.Context) *Cache {
-	clone := *c
-	clone.ctx = ctx
-	return &clone
-}
-
 // WithObserver attaches an observer to receive operation events.
 // WithObserver mutates c for backward compatibility and must be called during construction,
 // before c is used concurrently. The observer must be safe for concurrent callbacks.
@@ -172,7 +163,7 @@ func (c *Cache) WithContext(ctx context.Context) *Cache {
 //		_ = event.Key
 //		_ = event.Duration
 //	}))
-//	_, _, _ = c.GetBytes("profile:42")
+//	_, _, _ = c.GetBytes(ctx, "profile:42")
 func (c *Cache) WithObserver(o Observer) *Cache {
 	c.observer = o
 	return c
@@ -196,12 +187,12 @@ func (c *Cache) Driver() cachecore.Driver {
 	return c.store.Driver()
 }
 
-// context normalizes an unbound handle to Background so every Store call receives a usable context.
-func (c *Cache) context() context.Context {
-	if c == nil || c.ctx == nil {
+// operationContext preserves the background default for callers that pass nil.
+func operationContext(ctx context.Context) context.Context {
+	if ctx == nil {
 		return context.Background()
 	}
-	return c.ctx
+	return ctx
 }
 
 // Ready checks whether the underlying store is ready to serve requests.
@@ -211,14 +202,9 @@ func (c *Cache) context() context.Context {
 //
 //	ctx := context.Background()
 //	c := cache.NewCache(cache.NewMemoryStore(ctx))
-//	fmt.Println(c.Ready() == nil) // true
-func (c *Cache) Ready() error {
-	return c.ready(c.context())
-}
-
-// ready keeps bound-context handling out of the public convenience method.
-func (c *Cache) ready(ctx context.Context) error {
-	return c.store.Ready(ctx)
+//	fmt.Println(c.Ready(ctx) == nil) // true
+func (c *Cache) Ready(ctx context.Context) error {
+	return c.store.Ready(operationContext(ctx))
 }
 
 // GetBytes returns raw bytes for key when present.
@@ -229,11 +215,11 @@ func (c *Cache) ready(ctx context.Context) error {
 //	ctx := context.Background()
 //	s := cache.NewMemoryStore(ctx)
 //	c := cache.NewCache(s)
-//	_ = c.SetBytes("user:42", []byte("Ada"), 0)
-//	value, ok, _ := c.GetBytes("user:42")
+//	_ = c.SetBytes(ctx, "user:42", []byte("Ada"), 0)
+//	value, ok, _ := c.GetBytes(ctx, "user:42")
 //	fmt.Println(ok, string(value)) // true Ada
-func (c *Cache) GetBytes(key string) ([]byte, bool, error) {
-	return c.getBytes(c.context(), key)
+func (c *Cache) GetBytes(ctx context.Context, key string) ([]byte, bool, error) {
+	return c.getBytes(operationContext(ctx), key)
 }
 
 // getBytes emits the single read observation shared by direct and composed helpers.
@@ -252,12 +238,12 @@ func (c *Cache) getBytes(ctx context.Context, key string) ([]byte, bool, error) 
 //
 //	ctx := context.Background()
 //	c := cache.NewCache(cache.NewMemoryStore(ctx))
-//	_ = c.SetBytes("a", []byte("1"), time.Minute)
-//	_ = c.SetBytes("b", []byte("2"), time.Minute)
-//	values, err := c.BatchGetBytes("a", "b", "missing")
+//	_ = c.SetBytes(ctx, "a", []byte("1"), time.Minute)
+//	_ = c.SetBytes(ctx, "b", []byte("2"), time.Minute)
+//	values, err := c.BatchGetBytes(ctx, "a", "b", "missing")
 //	fmt.Println(err == nil, string(values["a"]), string(values["b"])) // true 1 2
-func (c *Cache) BatchGetBytes(keys ...string) (map[string][]byte, error) {
-	return c.batchGetBytes(c.context(), keys...)
+func (c *Cache) BatchGetBytes(ctx context.Context, keys ...string) (map[string][]byte, error) {
+	return c.batchGetBytes(operationContext(ctx), keys...)
 }
 
 // batchGetBytes preserves per-key observation while presenting one batch result.
@@ -282,11 +268,11 @@ func (c *Cache) batchGetBytes(ctx context.Context, keys ...string) (map[string][
 //
 //	ctx := context.Background()
 //	c := cache.NewCache(cache.NewMemoryStore(ctx))
-//	_ = c.SetString("user:42:name", "Ada", 0)
-//	name, ok, _ := c.GetString("user:42:name")
+//	_ = c.SetString(ctx, "user:42:name", "Ada", 0)
+//	name, ok, _ := c.GetString(ctx, "user:42:name")
 //	fmt.Println(ok, name) // true Ada
-func (c *Cache) GetString(key string) (string, bool, error) {
-	return c.getString(c.context(), key)
+func (c *Cache) GetString(ctx context.Context, key string) (string, bool, error) {
+	return c.getString(operationContext(ctx), key)
 }
 
 // getString adds string-level observation without bypassing the raw read contract.
@@ -310,18 +296,18 @@ func (c *Cache) getString(ctx context.Context, key string) (string, bool, error)
 //	type Profile struct { Name string `json:"name"` }
 //	ctx := context.Background()
 //	c := cache.NewCache(cache.NewMemoryStore(ctx))
-//	_ = c.SetJSON("profile:42", Profile{Name: "Ada"}, time.Minute)
-//	profile, ok, err := c.GetJSON[Profile]("profile:42")
+//	_ = c.SetJSON(ctx, "profile:42", Profile{Name: "Ada"}, time.Minute)
+//	profile, ok, err := c.GetJSON[Profile](ctx, "profile:42")
 //	fmt.Println(err == nil, ok, profile.Name) // true true Ada
-func (c *Cache) GetJSON[T any](key string) (T, bool, error) {
-	return getJSON[T](c.context(), c, key)
+func (c *Cache) GetJSON[T any](ctx context.Context, key string) (T, bool, error) {
+	return getJSON[T](operationContext(ctx), c, key)
 }
 
 // GetJSON decodes a JSON value into T when key exists.
-// It remains available for compatibility; new code can use Cache.GetJSON.
+// It is also available as Cache.GetJSON.
 // @group Reads
-func GetJSON[T any](cache *Cache, key string) (T, bool, error) {
-	return getJSON[T](cache.context(), cache, key)
+func GetJSON[T any](ctx context.Context, cache *Cache, key string) (T, bool, error) {
+	return cache.GetJSON[T](ctx, key)
 }
 
 // getJSON keeps JSON decode errors distinct from cache misses for typed callers.
@@ -350,20 +336,20 @@ func getJSON[T any](ctx context.Context, cache *Cache, key string) (T, bool, err
 //	type Profile struct { Name string `json:"name"` }
 //	ctx := context.Background()
 //	c := cache.NewCache(cache.NewMemoryStore(ctx))
-//	_ = c.Set("profile:42", Profile{Name: "Ada"}, time.Minute)
-//	_ = c.Set("settings:mode", "dark", time.Minute)
-//	profile, ok, err := c.Get[Profile]("profile:42")
-//	mode, ok2, err2 := c.Get[string]("settings:mode")
+//	_ = c.Set(ctx, "profile:42", Profile{Name: "Ada"}, time.Minute)
+//	_ = c.Set(ctx, "settings:mode", "dark", time.Minute)
+//	profile, ok, err := c.Get[Profile](ctx, "profile:42")
+//	mode, ok2, err2 := c.Get[string](ctx, "settings:mode")
 //	fmt.Println(err == nil, ok, profile.Name, err2 == nil, ok2, mode) // true true Ada true true dark
-func (c *Cache) Get[T any](key string) (T, bool, error) {
-	return getValue[T](c.context(), c, key)
+func (c *Cache) Get[T any](ctx context.Context, key string) (T, bool, error) {
+	return getValue[T](operationContext(ctx), c, key)
 }
 
 // Get returns a typed value for key using the default codec (JSON) when present.
-// It remains available for compatibility; new code can use Cache.Get.
+// It is also available as Cache.Get.
 // @group Reads
-func Get[T any](cache *Cache, key string) (T, bool, error) {
-	return getValue[T](cache.context(), cache, key)
+func Get[T any](ctx context.Context, cache *Cache, key string) (T, bool, error) {
+	return cache.Get[T](ctx, key)
 }
 
 // getValue routes generic reads through the default codec without duplicating Store access.
@@ -387,9 +373,9 @@ func getValue[T any](ctx context.Context, cache *Cache, key string) (T, bool, er
 //
 //	ctx := context.Background()
 //	c := cache.NewCache(cache.NewMemoryStore(ctx))
-//	fmt.Println(c.SetBytes("token", []byte("abc"), time.Minute) == nil) // true
-func (c *Cache) SetBytes(key string, value []byte, ttl time.Duration) error {
-	return c.setBytes(c.context(), key, value, ttl)
+//	fmt.Println(c.SetBytes(ctx, "token", []byte("abc"), time.Minute) == nil) // true
+func (c *Cache) SetBytes(ctx context.Context, key string, value []byte, ttl time.Duration) error {
+	return c.setBytes(operationContext(ctx), key, value, ttl)
 }
 
 // setBytes applies the default TTL before emitting the shared write observation.
@@ -408,13 +394,13 @@ func (c *Cache) setBytes(ctx context.Context, key string, value []byte, ttl time
 //
 //	ctx := context.Background()
 //	c := cache.NewCache(cache.NewMemoryStore(ctx))
-//	err := c.BatchSetBytes(map[string][]byte{
+//	err := c.BatchSetBytes(ctx, map[string][]byte{
 //		"a": []byte("1"),
 //		"b": []byte("2"),
 //	}, time.Minute)
 //	fmt.Println(err == nil) // true
-func (c *Cache) BatchSetBytes(values map[string][]byte, ttl time.Duration) error {
-	return c.batchSetBytes(c.context(), values, ttl)
+func (c *Cache) BatchSetBytes(ctx context.Context, values map[string][]byte, ttl time.Duration) error {
+	return c.batchSetBytes(operationContext(ctx), values, ttl)
 }
 
 // batchSetBytes preserves the Store's per-key semantics and stops at the first failed write.
@@ -435,12 +421,12 @@ func (c *Cache) batchSetBytes(ctx context.Context, values map[string][]byte, ttl
 //
 //	ctx := context.Background()
 //	c := cache.NewCache(cache.NewMemoryStore(ctx))
-//	body, err := c.RefreshAheadBytes("dashboard:summary", time.Minute, 10*time.Second, func() ([]byte, error) {
+//	body, err := c.RefreshAheadBytes(ctx, "dashboard:summary", time.Minute, 10*time.Second, func() ([]byte, error) {
 //		return []byte("payload"), nil
 //	})
 //	fmt.Println(err == nil, len(body) > 0) // true true
-func (c *Cache) RefreshAheadBytes(key string, ttl, refreshAhead time.Duration, fn func() ([]byte, error)) ([]byte, error) {
-	return c.refreshAheadBytes(c.context(), key, ttl, refreshAhead, func(ctx context.Context) ([]byte, error) {
+func (c *Cache) RefreshAheadBytes(ctx context.Context, key string, ttl, refreshAhead time.Duration, fn func() ([]byte, error)) ([]byte, error) {
+	return c.refreshAheadBytes(operationContext(ctx), key, ttl, refreshAhead, func(ctx context.Context) ([]byte, error) {
 		if fn == nil {
 			return nil, errors.New("cache refresh ahead requires a callback")
 		}
@@ -501,11 +487,11 @@ func (c *Cache) maybeTriggerRefreshAhead(key string, ttl, refreshAhead time.Dura
 	}
 	go func() {
 		lockKey := refreshLockPrefix + key
-		locked, err := c.TryLock(lockKey, refreshAhead)
+		locked, err := c.TryLock(context.Background(), lockKey, refreshAhead)
 		if err != nil || !locked {
 			return
 		}
-		defer func() { _ = c.Unlock(lockKey) }()
+		defer func() { _ = c.Unlock(context.Background(), lockKey) }()
 		if fn == nil {
 			return
 		}
@@ -534,12 +520,12 @@ func (c *Cache) setRefreshAheadValue(ctx context.Context, key string, value []by
 //	type Summary struct { Text string `json:"text"` }
 //	ctx := context.Background()
 //	c := cache.NewCache(cache.NewMemoryStore(ctx))
-//	s, err := c.RefreshAhead("dashboard:summary", time.Minute, 10*time.Second, func() (Summary, error) {
+//	s, err := c.RefreshAhead(ctx, "dashboard:summary", time.Minute, 10*time.Second, func() (Summary, error) {
 //		return Summary{Text: "ok"}, nil
 //	})
 //	fmt.Println(err == nil, s.Text) // true ok
-func (c *Cache) RefreshAhead[T any](key string, ttl, refreshAhead time.Duration, fn func() (T, error)) (T, error) {
-	return refreshAheadValue[T](c.context(), c, key, ttl, refreshAhead, func(ctx context.Context) (T, error) {
+func (c *Cache) RefreshAhead[T any](ctx context.Context, key string, ttl, refreshAhead time.Duration, fn func() (T, error)) (T, error) {
+	return refreshAheadValue[T](operationContext(ctx), c, key, ttl, refreshAhead, func(ctx context.Context) (T, error) {
 		if fn == nil {
 			var zero T
 			return zero, errors.New("cache refresh ahead requires a callback")
@@ -549,16 +535,10 @@ func (c *Cache) RefreshAhead[T any](key string, ttl, refreshAhead time.Duration,
 }
 
 // RefreshAhead returns a typed value and refreshes asynchronously when near expiry.
-// It remains available for compatibility; new code can use Cache.RefreshAhead.
+// It is also available as Cache.RefreshAhead.
 // @group Refresh Ahead
-func RefreshAhead[T any](cache *Cache, key string, ttl, refreshAhead time.Duration, fn func() (T, error)) (T, error) {
-	return refreshAheadValue[T](cache.context(), cache, key, ttl, refreshAhead, func(ctx context.Context) (T, error) {
-		if fn == nil {
-			var zero T
-			return zero, errors.New("cache refresh ahead requires a callback")
-		}
-		return fn()
-	})
+func RefreshAhead[T any](ctx context.Context, cache *Cache, key string, ttl, refreshAhead time.Duration, fn func() (T, error)) (T, error) {
+	return cache.RefreshAhead[T](ctx, key, ttl, refreshAhead, fn)
 }
 
 // refreshAheadValue adapts the context-aware typed loader to the codec-based implementation.
@@ -583,23 +563,23 @@ func refreshAheadValue[T any](ctx context.Context, cache *Cache, key string, ttl
 //		Encode: func(value string) ([]byte, error) { return []byte(value), nil },
 //		Decode: func(body []byte) (string, error) { return string(body), nil },
 //	}
-//	value, err := c.RefreshAheadValueWithCodec("status", time.Minute, 10*time.Second, func() (string, error) {
+//	value, err := c.RefreshAheadValueWithCodec(ctx, "status", time.Minute, 10*time.Second, func() (string, error) {
 //		return "ready", nil
 //	}, codec)
 //	fmt.Println(err == nil, value)
 //	// true ready
-func (c *Cache) RefreshAheadValueWithCodec[T any](key string, ttl, refreshAhead time.Duration, fn func() (T, error), codec ValueCodec[T]) (T, error) {
-	return refreshAheadValueWithCodec(c.context(), c, key, ttl, refreshAhead, fn, codec)
+func (c *Cache) RefreshAheadValueWithCodec[T any](ctx context.Context, key string, ttl, refreshAhead time.Duration, fn func() (T, error), codec ValueCodec[T]) (T, error) {
+	return refreshAheadValueWithCodec(ctx, c, key, ttl, refreshAhead, fn, codec)
 }
 
 // RefreshAheadValueWithCodec allows custom encoding/decoding for typed refresh-ahead operations.
-// It remains available for compatibility; new code can use Cache.RefreshAheadValueWithCodec.
+// It is also available as Cache.RefreshAheadValueWithCodec.
 // @group Refresh Ahead
 func RefreshAheadValueWithCodec[T any](ctx context.Context, cache *Cache, key string, ttl, refreshAhead time.Duration, fn func() (T, error), codec ValueCodec[T]) (T, error) {
-	return refreshAheadValueWithCodec(ctx, cache, key, ttl, refreshAhead, fn, codec)
+	return cache.RefreshAheadValueWithCodec[T](ctx, key, ttl, refreshAhead, fn, codec)
 }
 
-// refreshAheadValueWithCodec keeps explicit and bound contexts on one typed refresh path.
+// refreshAheadValueWithCodec implements the shared typed refresh path.
 func refreshAheadValueWithCodec[T any](ctx context.Context, cache *Cache, key string, ttl, refreshAhead time.Duration, fn func() (T, error), codec ValueCodec[T]) (T, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -632,9 +612,9 @@ func refreshAheadValueWithCodec[T any](ctx context.Context, cache *Cache, key st
 //
 //	ctx := context.Background()
 //	c := cache.NewCache(cache.NewMemoryStore(ctx))
-//	fmt.Println(c.SetString("user:42:name", "Ada", time.Minute) == nil) // true
-func (c *Cache) SetString(key string, value string, ttl time.Duration) error {
-	return c.setString(c.context(), key, value, ttl)
+//	fmt.Println(c.SetString(ctx, "user:42:name", "Ada", time.Minute) == nil) // true
+func (c *Cache) SetString(ctx context.Context, key string, value string, ttl time.Duration) error {
+	return c.setString(operationContext(ctx), key, value, ttl)
 }
 
 // setString adds string-level observation while retaining raw write semantics.
@@ -653,17 +633,17 @@ func (c *Cache) setString(ctx context.Context, key string, value string, ttl tim
 //	type Settings struct { Enabled bool `json:"enabled"` }
 //	ctx := context.Background()
 //	c := cache.NewCache(cache.NewMemoryStore(ctx))
-//	err := c.SetJSON("settings:alerts", Settings{Enabled: true}, time.Minute)
+//	err := c.SetJSON(ctx, "settings:alerts", Settings{Enabled: true}, time.Minute)
 //	fmt.Println(err == nil) // true
-func (c *Cache) SetJSON[T any](key string, value T, ttl time.Duration) error {
-	return setJSON[T](c.context(), c, key, value, ttl)
+func (c *Cache) SetJSON[T any](ctx context.Context, key string, value T, ttl time.Duration) error {
+	return setJSON[T](operationContext(ctx), c, key, value, ttl)
 }
 
 // SetJSON encodes value as JSON and writes it to key.
-// It remains available for compatibility; new code can use Cache.SetJSON.
+// It is also available as Cache.SetJSON.
 // @group Writes
-func SetJSON[T any](cache *Cache, key string, value T, ttl time.Duration) error {
-	return setJSON[T](cache.context(), cache, key, value, ttl)
+func SetJSON[T any](ctx context.Context, cache *Cache, key string, value T, ttl time.Duration) error {
+	return cache.SetJSON[T](ctx, key, value, ttl)
 }
 
 // setJSON observes encoding failures that occur before a Store write is possible.
@@ -687,18 +667,18 @@ func setJSON[T any](ctx context.Context, cache *Cache, key string, value T, ttl 
 //	type Settings struct { Enabled bool `json:"enabled"` }
 //	ctx := context.Background()
 //	c := cache.NewCache(cache.NewMemoryStore(ctx))
-//	err := c.Set("settings:alerts", Settings{Enabled: true}, time.Minute)
-//	err2 := c.Set("settings:mode", "dark", time.Minute)
+//	err := c.Set(ctx, "settings:alerts", Settings{Enabled: true}, time.Minute)
+//	err2 := c.Set(ctx, "settings:mode", "dark", time.Minute)
 //	fmt.Println(err == nil, err2 == nil) // true true
-func (c *Cache) Set[T any](key string, value T, ttl time.Duration) error {
-	return setValue[T](c.context(), c, key, value, ttl)
+func (c *Cache) Set[T any](ctx context.Context, key string, value T, ttl time.Duration) error {
+	return setValue[T](operationContext(ctx), c, key, value, ttl)
 }
 
 // Set encodes value with the default codec (JSON) and writes it to key.
-// It remains available for compatibility; new code can use Cache.Set.
+// It is also available as Cache.Set.
 // @group Writes
-func Set[T any](cache *Cache, key string, value T, ttl time.Duration) error {
-	return setValue[T](cache.context(), cache, key, value, ttl)
+func Set[T any](ctx context.Context, cache *Cache, key string, value T, ttl time.Duration) error {
+	return cache.Set[T](ctx, key, value, ttl)
 }
 
 // setValue routes generic writes through the default codec.
@@ -717,10 +697,10 @@ func setValue[T any](ctx context.Context, cache *Cache, key string, value T, ttl
 //
 //	ctx := context.Background()
 //	c := cache.NewCache(cache.NewMemoryStore(ctx))
-//	created, _ := c.Add("boot:seeded", []byte("1"), time.Hour)
+//	created, _ := c.Add(ctx, "boot:seeded", []byte("1"), time.Hour)
 //	fmt.Println(created) // true
-func (c *Cache) Add(key string, value []byte, ttl time.Duration) (bool, error) {
-	return c.add(c.context(), key, value, ttl)
+func (c *Cache) Add(ctx context.Context, key string, value []byte, ttl time.Duration) (bool, error) {
+	return c.add(operationContext(ctx), key, value, ttl)
 }
 
 // add applies the default TTL and reports whether the conditional write created the key.
@@ -738,10 +718,10 @@ func (c *Cache) add(ctx context.Context, key string, value []byte, ttl time.Dura
 //
 //	ctx := context.Background()
 //	c := cache.NewCache(cache.NewMemoryStore(ctx))
-//	val, _ := c.Increment("rate:login:42", 1, time.Minute)
+//	val, _ := c.Increment(ctx, "rate:login:42", 1, time.Minute)
 //	fmt.Println(val) // 1
-func (c *Cache) Increment(key string, delta int64, ttl time.Duration) (int64, error) {
-	return c.increment(c.context(), key, delta, ttl)
+func (c *Cache) Increment(ctx context.Context, key string, delta int64, ttl time.Duration) (int64, error) {
+	return c.increment(operationContext(ctx), key, delta, ttl)
 }
 
 // increment preserves backend-native atomicity while applying the facade TTL policy.
@@ -759,10 +739,10 @@ func (c *Cache) increment(ctx context.Context, key string, delta int64, ttl time
 //
 //	ctx := context.Background()
 //	c := cache.NewCache(cache.NewMemoryStore(ctx))
-//	val, _ := c.Decrement("rate:login:42", 1, time.Minute)
+//	val, _ := c.Decrement(ctx, "rate:login:42", 1, time.Minute)
 //	fmt.Println(val) // -1
-func (c *Cache) Decrement(key string, delta int64, ttl time.Duration) (int64, error) {
-	return c.decrement(c.context(), key, delta, ttl)
+func (c *Cache) Decrement(ctx context.Context, key string, delta int64, ttl time.Duration) (int64, error) {
+	return c.decrement(operationContext(ctx), key, delta, ttl)
 }
 
 // decrement preserves backend-native atomicity while applying the facade TTL policy.
@@ -780,11 +760,11 @@ func (c *Cache) decrement(ctx context.Context, key string, delta int64, ttl time
 //
 //	ctx := context.Background()
 //	c := cache.NewCache(cache.NewMemoryStore(ctx))
-//	res, err := c.RateLimit("rl:api:ip:1.2.3.4", 100, time.Minute)
+//	res, err := c.RateLimit(ctx, "rl:api:ip:1.2.3.4", 100, time.Minute)
 //	fmt.Println(err == nil, res.Allowed, res.Count, res.Remaining, !res.ResetAt.IsZero())
 //	// true true 1 99 true
-func (c *Cache) RateLimit(key string, limit int64, window time.Duration) (RateLimitStatus, error) {
-	return c.rateLimit(c.context(), key, limit, window)
+func (c *Cache) RateLimit(ctx context.Context, key string, limit int64, window time.Duration) (RateLimitStatus, error) {
+	return c.rateLimit(operationContext(ctx), key, limit, window)
 }
 
 // rateLimit derives a fixed-window bucket before using the Store's atomic increment primitive.
@@ -823,13 +803,13 @@ func (c *Cache) rateLimit(ctx context.Context, key string, limit int64, window t
 //
 //	ctx := context.Background()
 //	c := cache.NewCache(cache.NewMemoryStore(ctx))
-//	locked, _ := c.TryLock("job:sync", 10*time.Second)
+//	locked, _ := c.TryLock(ctx, "job:sync", 10*time.Second)
 //	fmt.Println(locked) // true
 //	if locked {
-//		_ = c.Unlock("job:sync")
+//		_ = c.Unlock(ctx, "job:sync")
 //	}
-func (c *Cache) TryLock(key string, ttl time.Duration) (bool, error) {
-	return c.tryLock(c.context(), key, ttl)
+func (c *Cache) TryLock(ctx context.Context, key string, ttl time.Duration) (bool, error) {
+	return c.tryLock(operationContext(ctx), key, ttl)
 }
 
 // tryLock binds direct lock calls to the Cache instance so stale instances cannot release a successor's lock.
@@ -874,13 +854,13 @@ func (c *Cache) tryLockOwned(ctx context.Context, key string, owner []byte, ttl 
 //
 //	ctx := context.Background()
 //	c := cache.NewCache(cache.NewMemoryStore(ctx))
-//	locked, err := c.Lock("job:sync", 10*time.Second, time.Second)
+//	locked, err := c.Lock(ctx, "job:sync", 10*time.Second, time.Second)
 //	fmt.Println(err == nil, locked) // true true
 //	if locked {
-//		_ = c.Unlock("job:sync")
+//		_ = c.Unlock(ctx, "job:sync")
 //	}
-func (c *Cache) Lock(key string, ttl, timeout time.Duration) (bool, error) {
-	ctx := c.context()
+func (c *Cache) Lock(ctx context.Context, key string, ttl, timeout time.Duration) (bool, error) {
+	ctx = operationContext(ctx)
 	if timeout > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, timeout)
@@ -953,12 +933,12 @@ func (c *Cache) lockOwnedSince(ctx context.Context, key string, owner []byte, tt
 //
 //	ctx := context.Background()
 //	c := cache.NewCache(cache.NewMemoryStore(ctx))
-//	locked, _ := c.TryLock("job:sync", 10*time.Second)
+//	locked, _ := c.TryLock(ctx, "job:sync", 10*time.Second)
 //	if locked {
-//		_ = c.Unlock("job:sync")
+//		_ = c.Unlock(ctx, "job:sync")
 //	}
-func (c *Cache) Unlock(key string) error {
-	return c.unlock(c.context(), key)
+func (c *Cache) Unlock(ctx context.Context, key string) error {
+	return c.unlock(operationContext(ctx), key)
 }
 
 // unlock derives the same namespaced key as acquisition so release cannot target a different lock.
@@ -1037,11 +1017,11 @@ func newLockOwnerTokenFrom(source io.Reader) ([]byte, error) {
 //
 //	ctx := context.Background()
 //	c := cache.NewCache(cache.NewMemoryStore(ctx))
-//	_ = c.SetString("preview:banner:42", "abc", time.Minute)
-//	body, ok, _ := c.PullBytes("preview:banner:42")
+//	_ = c.SetString(ctx, "preview:banner:42", "abc", time.Minute)
+//	body, ok, _ := c.PullBytes(ctx, "preview:banner:42")
 //	fmt.Println(ok, string(body)) // true abc
-func (c *Cache) PullBytes(key string) ([]byte, bool, error) {
-	return c.pullBytes(c.context(), key)
+func (c *Cache) PullBytes(ctx context.Context, key string) ([]byte, bool, error) {
+	return c.pullBytes(operationContext(ctx), key)
 }
 
 // pullBytes deletes only after a successful hit so misses and read failures remain non-destructive.
@@ -1068,18 +1048,18 @@ func (c *Cache) pullBytes(ctx context.Context, key string) ([]byte, bool, error)
 //	type Token struct { Value string `json:"value"` }
 //	ctx := context.Background()
 //	c := cache.NewCache(cache.NewMemoryStore(ctx))
-//	_ = c.Set("preview:banner:42", Token{Value: "abc"}, time.Minute)
-//	tok, ok, err := c.Pull[Token]("preview:banner:42")
+//	_ = c.Set(ctx, "preview:banner:42", Token{Value: "abc"}, time.Minute)
+//	tok, ok, err := c.Pull[Token](ctx, "preview:banner:42")
 //	fmt.Println(err == nil, ok, tok.Value) // true true abc
-func (c *Cache) Pull[T any](key string) (T, bool, error) {
-	return pullValue[T](c.context(), c, key)
+func (c *Cache) Pull[T any](ctx context.Context, key string) (T, bool, error) {
+	return pullValue[T](operationContext(ctx), c, key)
 }
 
 // Pull reads a typed JSON value and then deletes its key. The operations are separate.
-// It remains available for compatibility; new code can use Cache.Pull.
+// It is also available as Cache.Pull.
 // @group Invalidation
-func Pull[T any](cache *Cache, key string) (T, bool, error) {
-	return pullValue[T](cache.context(), cache, key)
+func Pull[T any](ctx context.Context, cache *Cache, key string) (T, bool, error) {
+	return cache.Pull[T](ctx, key)
 }
 
 // pullValue decodes only after the raw pull has completed successfully.
@@ -1103,10 +1083,10 @@ func pullValue[T any](ctx context.Context, cache *Cache, key string) (T, bool, e
 //
 //	ctx := context.Background()
 //	c := cache.NewCache(cache.NewMemoryStore(ctx))
-//	_ = c.SetBytes("a", []byte("1"), time.Minute)
-//	fmt.Println(c.Delete("a") == nil) // true
-func (c *Cache) Delete(key string) error {
-	return c.delete(c.context(), key)
+//	_ = c.SetBytes(ctx, "a", []byte("1"), time.Minute)
+//	fmt.Println(c.Delete(ctx, "a") == nil) // true
+func (c *Cache) Delete(ctx context.Context, key string) error {
+	return c.delete(operationContext(ctx), key)
 }
 
 // delete emits the single invalidation observation shared by direct and composed helpers.
@@ -1124,9 +1104,9 @@ func (c *Cache) delete(ctx context.Context, key string) error {
 //
 //	ctx := context.Background()
 //	c := cache.NewCache(cache.NewMemoryStore(ctx))
-//	fmt.Println(c.DeleteMany("a", "b") == nil) // true
-func (c *Cache) DeleteMany(keys ...string) error {
-	return c.deleteMany(c.context(), keys...)
+//	fmt.Println(c.DeleteMany(ctx, "a", "b") == nil) // true
+func (c *Cache) DeleteMany(ctx context.Context, keys ...string) error {
+	return c.deleteMany(operationContext(ctx), keys...)
 }
 
 // deleteMany emits one logical event per requested key while using the backend batch operation once.
@@ -1146,10 +1126,10 @@ func (c *Cache) deleteMany(ctx context.Context, keys ...string) error {
 //
 //	ctx := context.Background()
 //	c := cache.NewCache(cache.NewMemoryStore(ctx))
-//	_ = c.SetBytes("a", []byte("1"), time.Minute)
-//	fmt.Println(c.Flush() == nil) // true
-func (c *Cache) Flush() error {
-	return c.flush(c.context())
+//	_ = c.SetBytes(ctx, "a", []byte("1"), time.Minute)
+//	fmt.Println(c.Flush(ctx) == nil) // true
+func (c *Cache) Flush(ctx context.Context) error {
+	return c.flush(operationContext(ctx))
 }
 
 // flush observes scoped invalidation without inventing a synthetic cache key.
@@ -1168,12 +1148,12 @@ func (c *Cache) flush(ctx context.Context) error {
 //
 //	ctx := context.Background()
 //	c := cache.NewCache(cache.NewMemoryStore(ctx))
-//	data, err := c.RememberBytes("dashboard:summary", time.Minute, func() ([]byte, error) {
+//	data, err := c.RememberBytes(ctx, "dashboard:summary", time.Minute, func() ([]byte, error) {
 //		return []byte("payload"), nil
 //	})
 //	fmt.Println(err == nil, string(data)) // true payload
-func (c *Cache) RememberBytes(key string, ttl time.Duration, fn func() ([]byte, error)) ([]byte, error) {
-	return c.rememberBytes(c.context(), key, ttl, func(ctx context.Context) ([]byte, error) {
+func (c *Cache) RememberBytes(ctx context.Context, key string, ttl time.Duration, fn func() ([]byte, error)) ([]byte, error) {
+	return c.rememberBytes(operationContext(ctx), key, ttl, func(ctx context.Context) ([]byte, error) {
 		if fn == nil {
 			return nil, errors.New("cache remember requires a callback")
 		}
@@ -1196,12 +1176,12 @@ const refreshLockPrefix = "__refresh_lock:"
 //
 //	ctx := context.Background()
 //	c := cache.NewCache(cache.NewMemoryStore(ctx))
-//	body, usedStale, err := c.RememberStaleBytes("profile:42", time.Minute, 10*time.Minute, func() ([]byte, error) {
+//	body, usedStale, err := c.RememberStaleBytes(ctx, "profile:42", time.Minute, 10*time.Minute, func() ([]byte, error) {
 //		return []byte(`{"name":"Ada"}`), nil
 //	})
 //	fmt.Println(err == nil, usedStale, len(body) > 0)
-func (c *Cache) RememberStaleBytes(key string, ttl, staleTTL time.Duration, fn func() ([]byte, error)) ([]byte, bool, error) {
-	return c.rememberStaleBytes(c.context(), key, ttl, staleTTL, func(ctx context.Context) ([]byte, error) {
+func (c *Cache) RememberStaleBytes(ctx context.Context, key string, ttl, staleTTL time.Duration, fn func() ([]byte, error)) ([]byte, bool, error) {
+	return c.rememberStaleBytes(operationContext(ctx), key, ttl, staleTTL, func(ctx context.Context) ([]byte, error) {
 		if fn == nil {
 			return nil, errors.New("cache remember stale requires a callback")
 		}
@@ -1295,12 +1275,12 @@ func (c *Cache) rememberBytes(ctx context.Context, key string, ttl time.Duration
 //	type Profile struct { Name string `json:"name"` }
 //	ctx := context.Background()
 //	c := cache.NewCache(cache.NewMemoryStore(ctx))
-//	profile, usedStale, err := c.RememberStale("profile:42", time.Minute, 10*time.Minute, func() (Profile, error) {
+//	profile, usedStale, err := c.RememberStale(ctx, "profile:42", time.Minute, 10*time.Minute, func() (Profile, error) {
 //		return Profile{Name: "Ada"}, nil
 //	})
 //	fmt.Println(err == nil, usedStale, profile.Name) // true false Ada
-func (c *Cache) RememberStale[T any](key string, ttl, staleTTL time.Duration, fn func() (T, error)) (T, bool, error) {
-	return rememberStaleValue[T](c.context(), c, key, ttl, staleTTL, func(ctx context.Context) (T, error) {
+func (c *Cache) RememberStale[T any](ctx context.Context, key string, ttl, staleTTL time.Duration, fn func() (T, error)) (T, bool, error) {
+	return rememberStaleValue[T](operationContext(ctx), c, key, ttl, staleTTL, func(ctx context.Context) (T, error) {
 		if fn == nil {
 			var zero T
 			return zero, errors.New("cache remember stale requires a callback")
@@ -1310,16 +1290,10 @@ func (c *Cache) RememberStale[T any](key string, ttl, staleTTL time.Duration, fn
 }
 
 // RememberStale returns a typed value with stale fallback semantics using JSON encoding by default.
-// It remains available for compatibility; new code can use Cache.RememberStale.
+// It is also available as Cache.RememberStale.
 // @group Read Through
-func RememberStale[T any](cache *Cache, key string, ttl, staleTTL time.Duration, fn func() (T, error)) (T, bool, error) {
-	return rememberStaleValue[T](cache.context(), cache, key, ttl, staleTTL, func(ctx context.Context) (T, error) {
-		if fn == nil {
-			var zero T
-			return zero, errors.New("cache remember stale requires a callback")
-		}
-		return fn()
-	})
+func RememberStale[T any](ctx context.Context, cache *Cache, key string, ttl, staleTTL time.Duration, fn func() (T, error)) (T, bool, error) {
+	return cache.RememberStale[T](ctx, key, ttl, staleTTL, fn)
 }
 
 // Remember is the ergonomic, typed remember helper using JSON encoding by default.
@@ -1330,12 +1304,12 @@ func RememberStale[T any](cache *Cache, key string, ttl, staleTTL time.Duration,
 //	type Profile struct { Name string `json:"name"` }
 //	ctx := context.Background()
 //	c := cache.NewCache(cache.NewMemoryStore(ctx))
-//	profile, err := c.Remember("profile:42", time.Minute, func() (Profile, error) {
+//	profile, err := c.Remember(ctx, "profile:42", time.Minute, func() (Profile, error) {
 //		return Profile{Name: "Ada"}, nil
 //	})
 //	fmt.Println(err == nil, profile.Name) // true Ada
-func (c *Cache) Remember[T any](key string, ttl time.Duration, fn func() (T, error)) (T, error) {
-	return rememberValue[T](c.context(), c, key, ttl, func(context.Context) (T, error) {
+func (c *Cache) Remember[T any](ctx context.Context, key string, ttl time.Duration, fn func() (T, error)) (T, error) {
+	return rememberValue[T](operationContext(ctx), c, key, ttl, func(context.Context) (T, error) {
 		if fn == nil {
 			var zero T
 			return zero, errors.New("cache remember requires a callback")
@@ -1345,16 +1319,10 @@ func (c *Cache) Remember[T any](key string, ttl time.Duration, fn func() (T, err
 }
 
 // Remember is the ergonomic, typed remember helper using JSON encoding by default.
-// It remains available for compatibility; new code can use Cache.Remember.
+// It is also available as Cache.Remember.
 // @group Read Through
-func Remember[T any](cache *Cache, key string, ttl time.Duration, fn func() (T, error)) (T, error) {
-	return rememberValue[T](cache.context(), cache, key, ttl, func(context.Context) (T, error) {
-		if fn == nil {
-			var zero T
-			return zero, errors.New("cache remember requires a callback")
-		}
-		return fn()
-	})
+func Remember[T any](ctx context.Context, cache *Cache, key string, ttl time.Duration, fn func() (T, error)) (T, error) {
+	return cache.Remember[T](ctx, key, ttl, fn)
 }
 
 // rememberValue adapts a context-aware loader to the default typed codec.

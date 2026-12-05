@@ -17,6 +17,6 @@ func main() {
 	}
 	ctx := context.Background()
 	c := cache.NewCache(cache.NewMemoryStore(ctx))
-	err := c.SetJSON("settings:alerts", Settings{Enabled: true}, time.Minute)
+	err := c.SetJSON(ctx, "settings:alerts", Settings{Enabled: true}, time.Minute)
 	fmt.Println(err == nil) // true
 }

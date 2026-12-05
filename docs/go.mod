@@ -3,7 +3,6 @@ module github.com/goforj/cache/docs
 go 1.27.0
 
 require (
-	github.com/docker/go-connections v0.8.2
 	github.com/go-sql-driver/mysql v1.10.2
 	github.com/goforj/cache v0.5.1
 	github.com/goforj/cache/cachecore v0.5.1
@@ -48,6 +47,7 @@ require (
 	github.com/containerd/platforms v0.2.1 // indirect
 	github.com/cpuguy83/dockercfg v0.3.2 // indirect
 	github.com/distribution/reference v0.6.0 // indirect
+	github.com/docker/go-connections v0.8.2 // indirect
 	github.com/docker/go-units v0.5.0 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/ebitengine/purego v0.10.1 // indirect

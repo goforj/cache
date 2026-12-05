@@ -17,7 +17,7 @@ func main() {
 	ctx := context.Background()
 	c := cache.NewCache(cache.NewMemoryStore(ctx))
 	lock := c.NewLockHandle("job:sync", 10*time.Second)
-	locked, err := lock.Block(500*time.Millisecond, 25*time.Millisecond, func() error {
+	locked, err := lock.Block(ctx, 500*time.Millisecond, 25*time.Millisecond, func() error {
 		// do protected work
 		return nil
 	})

@@ -60,7 +60,7 @@ func TestCacheInspectorAccess(t *testing.T) {
 	}
 
 	supported := NewCache(newMemoryStore(0, 0))
-	if err := supported.SetString("profile:1", "Ada", time.Minute); err != nil {
+	if err := supported.SetString(context.Background(), "profile:1", "Ada", time.Minute); err != nil {
 		t.Fatalf("SetString() error = %v", err)
 	}
 	inspector, ok := supported.Inspector()
@@ -151,7 +151,7 @@ func TestTypedHelperFailureAdapters(t *testing.T) {
 		t.Fatal("rememberStaleBytes accepted a nil callback")
 	}
 
-	if err := cache.SetBytes("malformed", []byte("{"), time.Minute); err != nil {
+	if err := cache.SetBytes(context.Background(), "malformed", []byte("{"), time.Minute); err != nil {
 		t.Fatalf("SetBytes() error = %v", err)
 	}
 	if _, ok, err := getValue[map[string]string](ctx, cache, "malformed"); err == nil || ok {
@@ -201,14 +201,14 @@ func TestLockHandleReleaseFailureRetainsOwnership(t *testing.T) {
 	expected := errors.New("delete failed")
 	store := &spyStore{driver: cachecore.DriverMemory, addOK: true, delErr: expected}
 	lock := NewCache(store).NewLockHandle("key", time.Minute)
-	if locked, err := lock.Acquire(); err != nil || !locked {
+	if locked, err := lock.Acquire(context.Background()); err != nil || !locked {
 		t.Fatalf("Acquire() = %v, %v", locked, err)
 	}
-	if err := lock.Release(); !errors.Is(err, expected) {
+	if err := lock.Release(context.Background()); !errors.Is(err, expected) {
 		t.Fatalf("first Release() error = %v, want %v", err, expected)
 	}
 	store.delErr = nil
-	if err := lock.Release(); err != nil {
+	if err := lock.Release(context.Background()); err != nil {
 		t.Fatalf("retry Release() error = %v", err)
 	}
 }
@@ -313,25 +313,25 @@ func TestLockOwnershipFailureAndReuseBranches(t *testing.T) {
 	owner := &cacheLockOwner{}
 	owner.once.Do(func() { owner.err = expected })
 	c.lockOwner = owner
-	if locked, err := c.TryLock("try", time.Minute); locked || !errors.Is(err, expected) {
+	if locked, err := c.TryLock(context.Background(), "try", time.Minute); locked || !errors.Is(err, expected) {
 		t.Fatalf("TryLock() = %v, %v", locked, err)
 	}
-	if locked, err := c.Lock("lock", time.Minute, time.Millisecond); locked || !errors.Is(err, expected) {
+	if locked, err := c.Lock(context.Background(), "lock", time.Minute, time.Millisecond); locked || !errors.Is(err, expected) {
 		t.Fatalf("Lock() = %v, %v", locked, err)
 	}
 	if !c.directLocks.beginAcquire("unlock") {
 		t.Fatal("failed to reserve direct unlock test lifecycle")
 	}
 	c.directLocks.finishAcquire("unlock", true)
-	if err := c.Unlock("unlock"); !errors.Is(err, expected) {
+	if err := c.Unlock(context.Background(), "unlock"); !errors.Is(err, expected) {
 		t.Fatalf("Unlock() error = %v, want %v", err, expected)
 	}
 
 	c.lockOwner = nil
-	if locked, err := c.TryLock("nil-owner", time.Minute); err != nil || !locked {
+	if locked, err := c.TryLock(context.Background(), "nil-owner", time.Minute); err != nil || !locked {
 		t.Fatalf("TryLock() with nil owner state = %v, %v", locked, err)
 	}
-	if err := c.Unlock("nil-owner"); err != nil {
+	if err := c.Unlock(context.Background(), "nil-owner"); err != nil {
 		t.Fatalf("Unlock() with regenerated owner = %v", err)
 	}
 	if locked, err := c.lock(context.Background(), "default-retry", time.Minute, 0); err != nil || !locked {
@@ -348,7 +348,7 @@ func TestLockOwnershipFailureAndReuseBranches(t *testing.T) {
 
 	handle := c.NewLockHandle("handle", time.Minute)
 	handle.ownerErr = expected
-	if locked, err := handle.Acquire(); locked || !errors.Is(err, expected) {
+	if locked, err := handle.Acquire(context.Background()); locked || !errors.Is(err, expected) {
 		t.Fatalf("Acquire() = %v, %v", locked, err)
 	}
 	if locked, err := handle.get(context.Background(), func(context.Context) error { return nil }); locked || !errors.Is(err, expected) {
@@ -359,10 +359,10 @@ func TestLockOwnershipFailureAndReuseBranches(t *testing.T) {
 	}
 
 	held := c.NewLockHandle("held", time.Minute)
-	if locked, err := held.Acquire(); err != nil || !locked {
+	if locked, err := held.Acquire(context.Background()); err != nil || !locked {
 		t.Fatalf("held Acquire() = %v, %v", locked, err)
 	}
-	if locked, err := held.Acquire(); err != nil || locked {
+	if locked, err := held.Acquire(context.Background()); err != nil || locked {
 		t.Fatalf("repeated Acquire() = %v, %v", locked, err)
 	}
 	if locked, err := held.get(context.Background(), func(context.Context) error { return nil }); err != nil || locked {

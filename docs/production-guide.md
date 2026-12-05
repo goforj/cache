@@ -111,7 +111,7 @@ Add small random jitter to spread expirations for similarly written keys:
 base := 5 * time.Minute
 jitter := time.Duration(rand.Int63n(int64(30 * time.Second)))
 ttl := base + jitter
-_ = c.Set("catalog:item:42", payload, ttl)
+_ = c.Set(ctx, "catalog:item:42", payload, ttl)
 ```
 
 Guideline:

@@ -17,7 +17,7 @@ func main() {
 	}
 	ctx := context.Background()
 	c := cache.NewCache(cache.NewMemoryStore(ctx))
-	profile, err := c.Remember("profile:42", time.Minute, func() (Profile, error) {
+	profile, err := c.Remember(ctx, "profile:42", time.Minute, func() (Profile, error) {
 		return Profile{Name: "Ada"}, nil
 	})
 	fmt.Println(err == nil, profile.Name) // true Ada

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"github.com/goforj/cache/cachefake"
 	"testing"
 )
@@ -11,8 +12,8 @@ func main() {
 
 	f := cachefake.New()
 	c := f.Cache()
-	_ = c.Delete("a")
-	_ = c.Delete("b")
+	_ = c.Delete(context.Background(), "a")
+	_ = c.Delete(context.Background(), "b")
 	t := &testing.T{}
 	f.AssertTotal(t, cachefake.OpDelete, 2)
 }

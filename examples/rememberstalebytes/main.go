@@ -19,7 +19,7 @@ func main() {
 	// Example: stale fallback on upstream failure
 	ctx := context.Background()
 	c := cache.NewCache(cache.NewMemoryStore(ctx))
-	body, usedStale, err := c.RememberStaleBytes("profile:42", time.Minute, 10*time.Minute, func() ([]byte, error) {
+	body, usedStale, err := c.RememberStaleBytes(ctx, "profile:42", time.Minute, 10*time.Minute, func() ([]byte, error) {
 		return []byte(`{"name":"Ada"}`), nil
 	})
 	fmt.Println(err == nil, usedStale, len(body) > 0)

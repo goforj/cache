@@ -15,7 +15,7 @@ func main() {
 	// Example: remember bytes
 	ctx := context.Background()
 	c := cache.NewCache(cache.NewMemoryStore(ctx))
-	data, err := c.RememberBytes("dashboard:summary", time.Minute, func() ([]byte, error) {
+	data, err := c.RememberBytes(ctx, "dashboard:summary", time.Minute, func() ([]byte, error) {
 		return []byte("payload"), nil
 	})
 	fmt.Println(err == nil, string(data)) // true payload

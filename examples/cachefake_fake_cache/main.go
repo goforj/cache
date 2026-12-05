@@ -1,6 +1,9 @@
 package main
 
-import "github.com/goforj/cache/cachefake"
+import (
+	"context"
+	"github.com/goforj/cache/cachefake"
+)
 
 // main keeps this generated example executable so API drift fails during compilation.
 func main() {
@@ -8,5 +11,5 @@ func main() {
 
 	f := cachefake.New()
 	c := f.Cache()
-	_, _, _ = c.GetBytes("settings:mode")
+	_, _, _ = c.GetBytes(context.Background(), "settings:mode")
 }

@@ -14,10 +14,10 @@ import (
 	"io"
 	"log"
 
-	"github.com/docker/go-connections/nat"
 	mysql "github.com/go-sql-driver/mysql"
 	"github.com/nats-io/nats.go"
-	testcontainers "github.com/testcontainers/testcontainers-go"
+	"github.com/testcontainers/testcontainers-go"
+	containerlog "github.com/testcontainers/testcontainers-go/log"
 	"github.com/testcontainers/testcontainers-go/wait"
 
 	"github.com/goforj/cache"
@@ -39,7 +39,7 @@ type benchCase struct {
 // init suppresses dependency logs so benchmark output remains machine-readable.
 func init() {
 	// Silence testcontainers logs during benchmarks.
-	testcontainers.Logger = log.New(io.Discard, "", 0)
+	containerlog.SetDefault(containerlog.NewNoopLogger())
 	// Silence MySQL driver debug logs during benchmarks.
 	mysql.SetLogger(log.New(io.Discard, "", 0))
 }
@@ -188,6 +188,7 @@ func BenchmarkCacheSetGet(b *testing.B) {
 // benchmarkSetGet measures byte and typed round trips against one initialized backend.
 func benchmarkSetGet(b *testing.B, c *cache.Cache) {
 	b.Helper()
+	ctx := b.Context()
 	type profile struct {
 		Name  string `json:"name"`
 		Level int    `json:"level"`
@@ -201,31 +202,31 @@ func benchmarkSetGet(b *testing.B, c *cache.Cache) {
 		{
 			name: "set_get_bytes",
 			setup: func() {
-				_ = c.SetBytes("bench:key", []byte("value"), time.Minute)
+				_ = c.SetBytes(ctx, "bench:key", []byte("value"), time.Minute)
 			},
 			run: func() {
-				_ = c.SetBytes("bench:key", []byte("value"), time.Minute)
-				_, _, _ = c.GetBytes("bench:key")
+				_ = c.SetBytes(ctx, "bench:key", []byte("value"), time.Minute)
+				_, _, _ = c.GetBytes(ctx, "bench:key")
 			},
 		},
 		{
 			name: "set_get_typed_string",
 			setup: func() {
-				_ = cache.Set(c, "bench:key", "value", time.Minute)
+				_ = cache.Set(ctx, c, "bench:key", "value", time.Minute)
 			},
 			run: func() {
-				_ = cache.Set(c, "bench:key", "value", time.Minute)
-				_, _, _ = cache.Get[string](c, "bench:key")
+				_ = cache.Set(ctx, c, "bench:key", "value", time.Minute)
+				_, _, _ = cache.Get[string](ctx, c, "bench:key")
 			},
 		},
 		{
 			name: "set_get_typed_struct",
 			setup: func() {
-				_ = cache.Set(c, "bench:key", profile{Name: "Ada", Level: 7}, time.Minute)
+				_ = cache.Set(ctx, c, "bench:key", profile{Name: "Ada", Level: 7}, time.Minute)
 			},
 			run: func() {
-				_ = cache.Set(c, "bench:key", profile{Name: "Ada", Level: 7}, time.Minute)
-				_, _, _ = cache.Get[profile](c, "bench:key")
+				_ = cache.Set(ctx, c, "bench:key", profile{Name: "Ada", Level: 7}, time.Minute)
+				_, _, _ = cache.Get[profile](ctx, c, "bench:key")
 			},
 		},
 	}
@@ -552,7 +553,7 @@ func startContainer(ctx context.Context, req testcontainers.ContainerRequest, po
 		_ = c.Terminate(ctx)
 		return nil, "", err
 	}
-	mapped, err := c.MappedPort(ctx, nat.Port(port))
+	mapped, err := c.MappedPort(ctx, port)
 	if err != nil {
 		_ = c.Terminate(ctx)
 		return nil, "", err
