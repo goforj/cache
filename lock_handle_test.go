@@ -290,7 +290,7 @@ func TestLockHandleContextCancellation(t *testing.T) {
 
 	lock := c.NewLockHandle("lh:ctx:acquire", time.Second)
 	locked, err := lock.Acquire(ctx)
-	// memory store is context-agnostic; bound-context Acquire may succeed because tryLock
+	// memory store is context-agnostic; Acquire may succeed because tryLock
 	// delegates to store.Add, which ignores ctx for local drivers.
 	if err != nil && !errors.Is(err, context.Canceled) {
 		t.Fatalf("unexpected acquire ctx error: %v", err)
@@ -308,8 +308,7 @@ func TestLockHandleContextCancellation(t *testing.T) {
 	blockCtx, cancelBlock := context.WithCancel(context.Background())
 	cancelBlock()
 	waiter := c.NewLockHandle("lh:ctx:block", time.Second)
-	waiter = waiter
-	locked, err = waiter.block(blockCtx, 10*time.Millisecond, func(context.Context) error { return nil })
+	locked, err = waiter.Block(blockCtx, 0, 10*time.Millisecond, func() error { return nil })
 	if err == nil || locked {
 		t.Fatalf("expected canceled block, locked=%v err=%v", locked, err)
 	}
