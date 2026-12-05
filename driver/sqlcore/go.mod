@@ -2,4 +2,4 @@ module github.com/goforj/cache/driver/sqlcore
 
 go 1.24.4
 
-require github.com/goforj/cache/cachecore v0.5.1
+require github.com/goforj/cache/cachecore v0.6.0
