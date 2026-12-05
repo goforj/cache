@@ -1,6 +1,6 @@
-github.com/goforj/cache/cachecore v0.5.1 h1:vP9pFOUO4GOakaUYj+n7UYIgXFaEe8VYgXSwXfTRlQg=
-github.com/goforj/cache/cachecore v0.5.1/go.mod h1:/f1P+eik1Q59SQsJdOc+PDtJqNMmHu8+WVMQycKlm1M=
-github.com/goforj/cache/cachetest v0.5.1 h1:zsOfWVNJCgn5tqBSPiYkraAX5qofyiLxHd2UYLUigv0=
-github.com/goforj/cache/cachetest v0.5.1/go.mod h1:+X1t8k0BrzHyZfAu2G+UsARQdyGIb6QUH9EVRAWGFSc=
+github.com/goforj/cache/cachecore v0.6.0 h1:dO6ZppHqepdnFdLaT1Mu3junk1oKdxFb9Ud1XcF1DHY=
+github.com/goforj/cache/cachecore v0.6.0/go.mod h1:/f1P+eik1Q59SQsJdOc+PDtJqNMmHu8+WVMQycKlm1M=
+github.com/goforj/cache/cachetest v0.6.0 h1:d9WKf6M/vgpMCi78+sx1LOq2WzhIP77YXjX9Ywbx8iQ=
+github.com/goforj/cache/cachetest v0.6.0/go.mod h1:4NhlAxLZj5nGG4JxDxidzPHWj7qEXWAcevab9O0yZC8=
 github.com/patrickmn/go-cache v2.1.0+incompatible h1:HRMgzkcYKYpi3C8ajMPV8OFXaaRUnok+kx1WdO15EQc=
 github.com/patrickmn/go-cache v2.1.0+incompatible/go.mod h1:3Qf8kWWT7OJRJbdiICTKqZju1ZixQ/KpMGzzAfe6+WQ=
