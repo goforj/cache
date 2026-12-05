@@ -23,7 +23,6 @@ type LockHandle struct {
 	operationMu *sync.Mutex
 	owner       []byte
 	ownerErr    error
-	ctx         context.Context
 }
 
 // NewLockHandle creates a reusable lock handle for a key/ttl pair.
@@ -34,10 +33,10 @@ type LockHandle struct {
 //	ctx := context.Background()
 //	c := cache.NewCache(cache.NewMemoryStore(ctx))
 //	lock := c.NewLockHandle("job:sync", 10*time.Second)
-//	locked, err := lock.Acquire()
+//	locked, err := lock.Acquire(ctx)
 //	fmt.Println(err == nil, locked) // true true
 //	if locked {
-//		_ = lock.Release()
+//		_ = lock.Release(ctx)
 //	}
 func (c *Cache) NewLockHandle(key string, ttl time.Duration) *LockHandle {
 	owner, ownerErr := newLockOwnerToken()
@@ -52,21 +51,6 @@ func (c *Cache) NewLockHandle(key string, ttl time.Duration) *LockHandle {
 	}
 }
 
-// WithContext returns a derived handle that shares lock ownership state with l.
-func (l *LockHandle) WithContext(ctx context.Context) *LockHandle {
-	clone := *l
-	clone.ctx = ctx
-	return &clone
-}
-
-// context returns the handle context or the cache context when none was bound.
-func (l *LockHandle) context() context.Context {
-	if l.ctx == nil {
-		return l.cache.context()
-	}
-	return l.ctx
-}
-
 // Acquire attempts to acquire the lock once (non-blocking).
 // @group Locking
 //
@@ -75,9 +59,9 @@ func (l *LockHandle) context() context.Context {
 //	ctx := context.Background()
 //	c := cache.NewCache(cache.NewMemoryStore(ctx))
 //	lock := c.NewLockHandle("job:sync", 10*time.Second)
-//	locked, err := lock.Acquire()
+//	locked, err := lock.Acquire(ctx)
 //	fmt.Println(err == nil, locked) // true true
-func (l *LockHandle) Acquire() (bool, error) {
+func (l *LockHandle) Acquire(ctx context.Context) (bool, error) {
 	l.operationMu.Lock()
 	defer l.operationMu.Unlock()
 	if l.ownerErr != nil {
@@ -86,7 +70,7 @@ func (l *LockHandle) Acquire() (bool, error) {
 	if l.held.Load() {
 		return false, nil
 	}
-	locked, err := l.cache.tryLockOwned(l.context(), l.key, l.owner, l.ttl)
+	locked, err := l.cache.tryLockOwned(operationContext(ctx), l.key, l.owner, l.ttl)
 	if locked && err == nil {
 		l.held.Store(true)
 	}
@@ -104,17 +88,17 @@ func (l *LockHandle) Acquire() (bool, error) {
 //	ctx := context.Background()
 //	c := cache.NewCache(cache.NewMemoryStore(ctx))
 //	lock := c.NewLockHandle("job:sync", 10*time.Second)
-//	locked, _ := lock.Acquire()
+//	locked, _ := lock.Acquire(ctx)
 //	if locked {
-//		_ = lock.Release()
+//		_ = lock.Release(ctx)
 //	}
-func (l *LockHandle) Release() error {
+func (l *LockHandle) Release(ctx context.Context) error {
 	l.operationMu.Lock()
 	defer l.operationMu.Unlock()
 	if !l.held.CompareAndSwap(true, false) {
 		return nil
 	}
-	if err := l.cache.unlockOwned(l.context(), l.key, l.owner); err != nil {
+	if err := l.cache.unlockOwned(operationContext(ctx), l.key, l.owner); err != nil {
 		l.held.Store(true)
 		return err
 	}
@@ -129,13 +113,13 @@ func (l *LockHandle) Release() error {
 //	ctx := context.Background()
 //	c := cache.NewCache(cache.NewMemoryStore(ctx))
 //	lock := c.NewLockHandle("job:sync", 10*time.Second)
-//	locked, err := lock.Get(func() error {
+//	locked, err := lock.Get(ctx, func() error {
 //		// do protected work
 //		return nil
 //	})
 //	fmt.Println(err == nil, locked) // true true
-func (l *LockHandle) Get(fn func() error) (bool, error) {
-	return l.get(l.context(), func(context.Context) error {
+func (l *LockHandle) Get(ctx context.Context, fn func() error) (bool, error) {
+	return l.get(operationContext(ctx), func(context.Context) error {
 		if fn == nil {
 			return errors.New("cache lock handle requires a callback")
 		}
@@ -161,7 +145,7 @@ func (l *LockHandle) get(ctx context.Context, fn func(context.Context) error) (b
 	}
 	l.held.Store(true)
 	l.operationMu.Unlock()
-	defer func() { _ = l.WithContext(ctx).Release() }()
+	defer func() { _ = l.Release(ctx) }()
 	if fn == nil {
 		return true, errors.New("cache lock handle requires a callback")
 	}
@@ -178,13 +162,13 @@ func (l *LockHandle) get(ctx context.Context, fn func(context.Context) error) (b
 //	ctx := context.Background()
 //	c := cache.NewCache(cache.NewMemoryStore(ctx))
 //	lock := c.NewLockHandle("job:sync", 10*time.Second)
-//	locked, err := lock.Block(500*time.Millisecond, 25*time.Millisecond, func() error {
+//	locked, err := lock.Block(ctx, 500*time.Millisecond, 25*time.Millisecond, func() error {
 //		// do protected work
 //		return nil
 //	})
 //	fmt.Println(err == nil, locked) // true true
-func (l *LockHandle) Block(timeout, retryInterval time.Duration, fn func() error) (bool, error) {
-	ctx := l.context()
+func (l *LockHandle) Block(ctx context.Context, timeout, retryInterval time.Duration, fn func() error) (bool, error) {
+	ctx = operationContext(ctx)
 	if timeout > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, timeout)
@@ -216,7 +200,7 @@ func (l *LockHandle) block(ctx context.Context, retryInterval time.Duration, fn 
 	}
 	l.held.Store(true)
 	l.operationMu.Unlock()
-	defer func() { _ = l.WithContext(ctx).Release() }()
+	defer func() { _ = l.Release(ctx) }()
 	if fn == nil {
 		return true, errors.New("cache lock handle requires a callback")
 	}

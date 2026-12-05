@@ -22,5 +22,5 @@ func main() {
 		_ = event.Key
 		_ = event.Duration
 	}))
-	_, _, _ = c.GetBytes("profile:42")
+	_, _, _ = c.GetBytes(ctx, "profile:42")
 }

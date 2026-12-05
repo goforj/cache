@@ -1,6 +1,9 @@
 package main
 
-import "github.com/goforj/cache/cachefake"
+import (
+	"context"
+	"github.com/goforj/cache/cachefake"
+)
 
 // main keeps this generated example executable so API drift fails during compilation.
 func main() {
@@ -8,8 +11,8 @@ func main() {
 
 	f := cachefake.New()
 	c := f.Cache()
-	_ = c.Delete("a")
-	_ = c.Delete("b")
+	_ = c.Delete(context.Background(), "a")
+	_ = c.Delete(context.Background(), "b")
 	n := f.Total(cachefake.OpDelete)
 	_ = n
 }

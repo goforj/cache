@@ -14,5 +14,5 @@ func main() {
 	// Example: set bytes with ttl
 	ctx := context.Background()
 	c := cache.NewCache(cache.NewMemoryStore(ctx))
-	fmt.Println(c.SetBytes("token", []byte("abc"), time.Minute) == nil) // true
+	fmt.Println(c.SetBytes(ctx, "token", []byte("abc"), time.Minute) == nil) // true
 }

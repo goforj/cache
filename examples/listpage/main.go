@@ -15,8 +15,8 @@ func main() {
 	// Example: browse cache keys
 	ctx := context.Background()
 	c := cache.NewCache(cache.NewMemoryStore(ctx))
-	_ = c.SetString("profile:1", "Ada", time.Minute)
-	_ = c.SetString("profile:2", "Grace", time.Minute)
+	_ = c.SetString(ctx, "profile:1", "Ada", time.Minute)
+	_ = c.SetString(ctx, "profile:2", "Grace", time.Minute)
 	page, _ := cache.ListPage(ctx, c, cachecore.ListPageOptions{
 		Query: "profile:",
 		Limit: 10,

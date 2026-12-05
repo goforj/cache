@@ -34,59 +34,58 @@ func TestLockHandleAcquireRelease(t *testing.T) {
 	c := NewCache(NewMemoryStore(context.Background()))
 	lock := c.NewLockHandle("lh:acquire", time.Second)
 
-	locked, err := lock.Acquire()
+	locked, err := lock.Acquire(context.Background())
 	if err != nil || !locked {
 		t.Fatalf("expected acquire success, locked=%v err=%v", locked, err)
 	}
 
 	other := c.NewLockHandle("lh:acquire", time.Second)
-	locked, err = other.Acquire()
+	locked, err = other.Acquire(context.Background())
 	if err != nil || locked {
 		t.Fatalf("expected contention miss, locked=%v err=%v", locked, err)
 	}
 
-	if err := lock.Release(); err != nil {
+	if err := lock.Release(context.Background()); err != nil {
 		t.Fatalf("release failed: %v", err)
 	}
-	if err := lock.Release(); err != nil {
+	if err := lock.Release(context.Background()); err != nil {
 		t.Fatalf("second release should be no-op, got %v", err)
 	}
 
-	locked, err = other.Acquire()
+	locked, err = other.Acquire(context.Background())
 	if err != nil || !locked {
 		t.Fatalf("expected acquire after release, locked=%v err=%v", locked, err)
 	}
 }
 
-// TestLockHandleWithContextSharesOwnership verifies derived handles cannot leave stale ownership behind.
-func TestLockHandleWithContextSharesOwnership(t *testing.T) {
+// TestLockHandleOwnershipAcrossContexts verifies release can use a different context without losing ownership checks.
+func TestLockHandleOwnershipAcrossContexts(t *testing.T) {
 	c := NewCache(NewMemoryStore(context.Background()))
 	owner := c.NewLockHandle("lh:derived", time.Second)
-	locked, err := owner.Acquire()
+	locked, err := owner.Acquire(t.Context())
 	if err != nil || !locked {
 		t.Fatalf("expected owner acquire success, locked=%v err=%v", locked, err)
 	}
 
-	derived := owner.WithContext(context.Background())
-	if err := derived.Release(); err != nil {
-		t.Fatalf("derived release failed: %v", err)
+	if err := owner.Release(context.Background()); err != nil {
+		t.Fatalf("owner release failed: %v", err)
 	}
 
 	next := c.NewLockHandle("lh:derived", time.Second)
-	locked, err = next.Acquire()
+	locked, err = next.Acquire(context.Background())
 	if err != nil || !locked {
 		t.Fatalf("expected next owner acquire success, locked=%v err=%v", locked, err)
 	}
-	if err := owner.Release(); err != nil {
+	if err := owner.Release(context.Background()); err != nil {
 		t.Fatalf("stale owner release failed: %v", err)
 	}
 
 	contender := c.NewLockHandle("lh:derived", time.Second)
-	locked, err = contender.Acquire()
+	locked, err = contender.Acquire(context.Background())
 	if err != nil || locked {
 		t.Fatalf("stale ownership deleted the next owner's lock, locked=%v err=%v", locked, err)
 	}
-	if err := next.Release(); err != nil {
+	if err := next.Release(context.Background()); err != nil {
 		t.Fatalf("next owner release failed: %v", err)
 	}
 }
@@ -95,13 +94,13 @@ func TestLockHandleWithContextSharesOwnership(t *testing.T) {
 func TestLockHandleExpiredOwnerCannotReleaseSuccessor(t *testing.T) {
 	c := NewCache(NewMemoryStore(context.Background()))
 	first := c.NewLockHandle("lh:expired-owner", 20*time.Millisecond)
-	if locked, err := first.Acquire(); err != nil || !locked {
+	if locked, err := first.Acquire(context.Background()); err != nil || !locked {
 		t.Fatalf("first owner acquire failed: locked=%v err=%v", locked, err)
 	}
 	second := c.NewLockHandle("lh:expired-owner", time.Second)
 	deadline := time.Now().Add(time.Second)
 	for {
-		locked, err := second.Acquire()
+		locked, err := second.Acquire(context.Background())
 		if err != nil {
 			t.Fatalf("second owner acquire failed: %v", err)
 		}
@@ -113,14 +112,14 @@ func TestLockHandleExpiredOwnerCannotReleaseSuccessor(t *testing.T) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	if err := first.Release(); err != nil {
+	if err := first.Release(context.Background()); err != nil {
 		t.Fatalf("stale owner release failed: %v", err)
 	}
 	contender := c.NewLockHandle("lh:expired-owner", time.Second)
-	if locked, err := contender.Acquire(); err != nil || locked {
+	if locked, err := contender.Acquire(context.Background()); err != nil || locked {
 		t.Fatalf("stale owner removed successor lock: locked=%v err=%v", locked, err)
 	}
-	if err := second.Release(); err != nil {
+	if err := second.Release(context.Background()); err != nil {
 		t.Fatalf("second owner release failed: %v", err)
 	}
 }
@@ -135,11 +134,11 @@ func TestLockHandleSerializesReleaseAndReuse(t *testing.T) {
 		releaseContinue: make(chan struct{}),
 	}
 	handle := NewCache(store).NewLockHandle("lh:serialized", time.Second)
-	if locked, err := handle.Acquire(); err != nil || !locked {
+	if locked, err := handle.Acquire(context.Background()); err != nil || !locked {
 		t.Fatalf("initial Acquire() = %v, %v", locked, err)
 	}
 	releaseDone := make(chan error, 1)
-	go func() { releaseDone <- handle.Release() }()
+	go func() { releaseDone <- handle.Release(context.Background()) }()
 	select {
 	case <-store.releaseStarted:
 	case <-time.After(time.Second):
@@ -147,7 +146,7 @@ func TestLockHandleSerializesReleaseAndReuse(t *testing.T) {
 	}
 	acquireDone := make(chan bool, 1)
 	go func() {
-		locked, _ := handle.Acquire()
+		locked, _ := handle.Acquire(context.Background())
 		acquireDone <- locked
 	}()
 	select {
@@ -185,19 +184,19 @@ func TestLockHandleOwnershipSurvivesValueShaping(t *testing.T) {
 	})
 	c := NewCache(store)
 	first := c.NewLockHandle("lh:shaped", 20*time.Millisecond)
-	if locked, err := first.Acquire(); err != nil || !locked {
+	if locked, err := first.Acquire(context.Background()); err != nil || !locked {
 		t.Fatalf("first owner acquire failed: locked=%v err=%v", locked, err)
 	}
 	time.Sleep(30 * time.Millisecond)
 	second := c.NewLockHandle("lh:shaped", time.Second)
-	if locked, err := second.Acquire(); err != nil || !locked {
+	if locked, err := second.Acquire(context.Background()); err != nil || !locked {
 		t.Fatalf("second owner acquire failed: locked=%v err=%v", locked, err)
 	}
-	if err := first.Release(); err != nil {
+	if err := first.Release(context.Background()); err != nil {
 		t.Fatalf("stale owner release failed: %v", err)
 	}
 	contender := c.NewLockHandle("lh:shaped", time.Second)
-	if locked, err := contender.Acquire(); err != nil || locked {
+	if locked, err := contender.Acquire(context.Background()); err != nil || locked {
 		t.Fatalf("stale shaped owner removed successor lock: locked=%v err=%v", locked, err)
 	}
 }
@@ -208,7 +207,7 @@ func TestLockHandleGetAutoReleasesOnSuccessAndError(t *testing.T) {
 	lock := c.NewLockHandle("lh:get", time.Second)
 
 	var calls atomic.Int64
-	locked, err := lock.Get(func() error {
+	locked, err := lock.Get(context.Background(), func() error {
 		calls.Add(1)
 		return nil
 	})
@@ -218,20 +217,20 @@ func TestLockHandleGetAutoReleasesOnSuccessAndError(t *testing.T) {
 	if calls.Load() != 1 {
 		t.Fatalf("expected callback call count 1, got %d", calls.Load())
 	}
-	if lockedAgain, err := c.TryLock("lh:get", time.Second); err != nil || !lockedAgain {
+	if lockedAgain, err := c.TryLock(context.Background(), "lh:get", time.Second); err != nil || !lockedAgain {
 		t.Fatalf("expected lock released after callback success, locked=%v err=%v", lockedAgain, err)
 	}
 
 	lockErr := c.NewLockHandle("lh:get:err", time.Second)
 	expected := errors.New("boom")
-	locked, err = lockErr.Get(func() error {
+	locked, err = lockErr.Get(context.Background(), func() error {
 		calls.Add(1)
 		return expected
 	})
 	if !locked || !errors.Is(err, expected) {
 		t.Fatalf("expected callback error propagation, locked=%v err=%v", locked, err)
 	}
-	if lockedAgain, err := c.TryLock("lh:get:err", time.Second); err != nil || !lockedAgain {
+	if lockedAgain, err := c.TryLock(context.Background(), "lh:get:err", time.Second); err != nil || !lockedAgain {
 		t.Fatalf("expected lock released after callback error, locked=%v err=%v", lockedAgain, err)
 	}
 }
@@ -241,19 +240,19 @@ func TestLockHandleBlockWaitsAndTimesOut(t *testing.T) {
 	c := NewCache(NewMemoryStore(context.Background()))
 
 	seed := c.NewLockHandle("lh:block", 500*time.Millisecond)
-	locked, err := seed.Acquire()
+	locked, err := seed.Acquire(context.Background())
 	if err != nil || !locked {
 		t.Fatalf("seed acquire failed: locked=%v err=%v", locked, err)
 	}
 
 	go func() {
 		time.Sleep(80 * time.Millisecond)
-		_ = seed.Release()
+		_ = seed.Release(context.Background())
 	}()
 
 	waiter := c.NewLockHandle("lh:block", time.Second)
 	var called atomic.Int64
-	locked, err = waiter.Block(time.Second, 10*time.Millisecond, func() error {
+	locked, err = waiter.Block(context.Background(), time.Second, 10*time.Millisecond, func() error {
 		called.Add(1)
 		return nil
 	})
@@ -265,14 +264,14 @@ func TestLockHandleBlockWaitsAndTimesOut(t *testing.T) {
 	}
 
 	timeoutSeed := c.NewLockHandle("lh:block:timeout", time.Second)
-	locked, err = timeoutSeed.Acquire()
+	locked, err = timeoutSeed.Acquire(context.Background())
 	if err != nil || !locked {
 		t.Fatalf("timeout seed acquire failed: locked=%v err=%v", locked, err)
 	}
 
 	timeoutWaiter := c.NewLockHandle("lh:block:timeout", time.Second)
 	start := time.Now()
-	locked, err = timeoutWaiter.Block(60*time.Millisecond, 10*time.Millisecond, func() error { return nil })
+	locked, err = timeoutWaiter.Block(context.Background(), 60*time.Millisecond, 10*time.Millisecond, func() error { return nil })
 	elapsed := time.Since(start)
 	if err == nil || locked {
 		t.Fatalf("expected block timeout, locked=%v err=%v", locked, err)
@@ -290,18 +289,18 @@ func TestLockHandleContextCancellation(t *testing.T) {
 	cancel()
 
 	lock := c.NewLockHandle("lh:ctx:acquire", time.Second)
-	locked, err := lock.WithContext(ctx).Acquire()
+	locked, err := lock.Acquire(ctx)
 	// memory store is context-agnostic; bound-context Acquire may succeed because tryLock
 	// delegates to store.Add, which ignores ctx for local drivers.
 	if err != nil && !errors.Is(err, context.Canceled) {
 		t.Fatalf("unexpected acquire ctx error: %v", err)
 	}
 	if locked {
-		_ = lock.Release()
+		_ = lock.Release(context.Background())
 	}
 
 	holder := c.NewLockHandle("lh:ctx:block", time.Second)
-	locked, err = holder.Acquire()
+	locked, err = holder.Acquire(context.Background())
 	if err != nil || !locked {
 		t.Fatalf("holder acquire failed: locked=%v err=%v", locked, err)
 	}
@@ -309,7 +308,7 @@ func TestLockHandleContextCancellation(t *testing.T) {
 	blockCtx, cancelBlock := context.WithCancel(context.Background())
 	cancelBlock()
 	waiter := c.NewLockHandle("lh:ctx:block", time.Second)
-	waiter = waiter.WithContext(blockCtx)
+	waiter = waiter
 	locked, err = waiter.block(blockCtx, 10*time.Millisecond, func(context.Context) error { return nil })
 	if err == nil || locked {
 		t.Fatalf("expected canceled block, locked=%v err=%v", locked, err)
@@ -324,20 +323,20 @@ func TestLockHandleNilCallbackValidation(t *testing.T) {
 	c := NewCache(NewMemoryStore(context.Background()))
 
 	lock := c.NewLockHandle("lh:nil:get", time.Second)
-	locked, err := lock.Get(nil)
+	locked, err := lock.Get(context.Background(), nil)
 	if err == nil || !locked {
 		t.Fatalf("expected nil callback error after acquire, locked=%v err=%v", locked, err)
 	}
-	if relocked, err := c.TryLock("lh:nil:get", time.Second); err != nil || !relocked {
+	if relocked, err := c.TryLock(context.Background(), "lh:nil:get", time.Second); err != nil || !relocked {
 		t.Fatalf("expected auto-release on nil callback error, locked=%v err=%v", relocked, err)
 	}
 
 	lock2 := c.NewLockHandle("lh:nil:block", time.Second)
-	locked, err = lock2.Block(200*time.Millisecond, 10*time.Millisecond, nil)
+	locked, err = lock2.Block(context.Background(), 200*time.Millisecond, 10*time.Millisecond, nil)
 	if err == nil || !locked {
 		t.Fatalf("expected nil callback error after block acquire, locked=%v err=%v", locked, err)
 	}
-	if relocked, err := c.TryLock("lh:nil:block", time.Second); err != nil || !relocked {
+	if relocked, err := c.TryLock(context.Background(), "lh:nil:block", time.Second); err != nil || !relocked {
 		t.Fatalf("expected auto-release after nil callback block error, locked=%v err=%v", relocked, err)
 	}
 }
@@ -346,13 +345,13 @@ func TestLockHandleNilCallbackValidation(t *testing.T) {
 func TestLockHandleGetAndBlockReturnFalseWhenNotAcquired(t *testing.T) {
 	c := NewCache(NewMemoryStore(context.Background()))
 	holder := c.NewLockHandle("lh:busy", time.Second)
-	if locked, err := holder.Acquire(); err != nil || !locked {
+	if locked, err := holder.Acquire(context.Background()); err != nil || !locked {
 		t.Fatalf("holder acquire failed: locked=%v err=%v", locked, err)
 	}
 
 	getter := c.NewLockHandle("lh:busy", time.Second)
 	var getCalls atomic.Int64
-	locked, err := getter.Get(func() error {
+	locked, err := getter.Get(context.Background(), func() error {
 		getCalls.Add(1)
 		return nil
 	})
@@ -364,7 +363,7 @@ func TestLockHandleGetAndBlockReturnFalseWhenNotAcquired(t *testing.T) {
 	}
 
 	waiter := c.NewLockHandle("lh:busy", time.Second)
-	locked, err = waiter.Block(40*time.Millisecond, 10*time.Millisecond, func() error {
+	locked, err = waiter.Block(context.Background(), 40*time.Millisecond, 10*time.Millisecond, func() error {
 		t.Fatalf("callback should not run on block timeout")
 		return nil
 	})

@@ -15,9 +15,9 @@ func main() {
 	ctx := context.Background()
 	c := cache.NewCache(cache.NewMemoryStore(ctx))
 	lock := c.NewLockHandle("job:sync", 10*time.Second)
-	locked, err := lock.Acquire()
+	locked, err := lock.Acquire(ctx)
 	fmt.Println(err == nil, locked) // true true
 	if locked {
-		_ = lock.Release()
+		_ = lock.Release(ctx)
 	}
 }

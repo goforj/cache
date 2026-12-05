@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"github.com/goforj/cache/cachefake"
 	"testing"
 )
@@ -11,7 +12,7 @@ func main() {
 
 	f := cachefake.New()
 	c := f.Cache()
-	_ = c.SetString("settings:mode", "dark", 0)
+	_ = c.SetString(context.Background(), "settings:mode", "dark", 0)
 	t := &testing.T{}
 	f.AssertCalled(t, cachefake.OpSet, "settings:mode", 1)
 }

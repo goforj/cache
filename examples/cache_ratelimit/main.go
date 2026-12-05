@@ -14,7 +14,7 @@ func main() {
 	// Example: fixed-window rate limit metadata
 	ctx := context.Background()
 	c := cache.NewCache(cache.NewMemoryStore(ctx))
-	res, err := c.RateLimit("rl:api:ip:1.2.3.4", 100, time.Minute)
+	res, err := c.RateLimit(ctx, "rl:api:ip:1.2.3.4", 100, time.Minute)
 	fmt.Println(err == nil, res.Allowed, res.Count, res.Remaining, !res.ResetAt.IsZero())
 	// true true 1 99 true
 }

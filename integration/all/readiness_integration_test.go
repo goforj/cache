@@ -181,16 +181,16 @@ func TestMemcachedPeerCoordination(t *testing.T) {
 	}
 	owner := cache.NewCache(cluster).NewLockHandle("shared", time.Minute)
 	contender := cache.NewCache(reversed).NewLockHandle("shared", time.Minute)
-	if held, err := owner.Acquire(); err != nil || !held {
+	if held, err := owner.Acquire(context.Background()); err != nil || !held {
 		t.Fatalf("owner acquire = %v, %v", held, err)
 	}
-	if held, err := contender.Acquire(); err != nil || held {
+	if held, err := contender.Acquire(context.Background()); err != nil || held {
 		t.Fatalf("contender acquire = %v, %v", held, err)
 	}
-	if err := owner.Release(); err != nil {
+	if err := owner.Release(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if held, err := contender.Acquire(); err != nil || !held {
+	if held, err := contender.Acquire(context.Background()); err != nil || !held {
 		t.Fatalf("contender acquire after release = %v, %v", held, err)
 	}
 	for _, peer := range []cachecore.Store{peer1, peer2} {

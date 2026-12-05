@@ -46,7 +46,7 @@ type Fake struct {
 //
 //	f := cachefake.New()
 //	c := f.Cache()
-//	_ = c.SetString("settings:mode", "dark", 0)
+//	_ = c.SetString(context.Background(), "settings:mode", "dark", 0)
 func New() *Fake {
 	store := &countingStore{inner: cache.NewMemoryStore(context.Background())}
 	f := &Fake{
@@ -63,7 +63,7 @@ func New() *Fake {
 //
 //	f := cachefake.New()
 //	c := f.Cache()
-//	_, _, _ = c.GetBytes("settings:mode")
+//	_, _, _ = c.GetBytes(context.Background(), "settings:mode")
 func (f *Fake) Cache() *cache.Cache { return f.cache }
 
 // Reset clears recorded counts.
@@ -71,7 +71,7 @@ func (f *Fake) Cache() *cache.Cache { return f.cache }
 // Example:
 //
 //	f := cachefake.New()
-//	_ = f.Cache().SetString("settings:mode", "dark", 0)
+//	_ = f.Cache().SetString(context.Background(), "settings:mode", "dark", 0)
 //	f.Reset()
 func (f *Fake) Reset() {
 	f.mu.Lock()
@@ -85,7 +85,7 @@ func (f *Fake) Reset() {
 //
 //	f := cachefake.New()
 //	c := f.Cache()
-//	_ = c.SetString("settings:mode", "dark", 0)
+//	_ = c.SetString(context.Background(), "settings:mode", "dark", 0)
 //	t := &testing.T{}
 //	f.AssertCalled(t, cachefake.OpSet, "settings:mode", 1)
 func (f *Fake) AssertCalled(t *testing.T, op Op, key string, times int) {
@@ -115,8 +115,8 @@ func (f *Fake) AssertNotCalled(t *testing.T, op Op, key string) {
 //
 //	f := cachefake.New()
 //	c := f.Cache()
-//	_ = c.Delete("a")
-//	_ = c.Delete("b")
+//	_ = c.Delete(context.Background(), "a")
+//	_ = c.Delete(context.Background(), "b")
 //	t := &testing.T{}
 //	f.AssertTotal(t, cachefake.OpDelete, 2)
 func (f *Fake) AssertTotal(t *testing.T, op Op, times int) {
@@ -132,7 +132,7 @@ func (f *Fake) AssertTotal(t *testing.T, op Op, times int) {
 //
 //	f := cachefake.New()
 //	c := f.Cache()
-//	_ = c.SetString("settings:mode", "dark", 0)
+//	_ = c.SetString(context.Background(), "settings:mode", "dark", 0)
 //	n := f.Count(cachefake.OpSet, "settings:mode")
 //	_ = n
 func (f *Fake) Count(op Op, key string) int {
@@ -150,8 +150,8 @@ func (f *Fake) Count(op Op, key string) int {
 //
 //	f := cachefake.New()
 //	c := f.Cache()
-//	_ = c.Delete("a")
-//	_ = c.Delete("b")
+//	_ = c.Delete(context.Background(), "a")
+//	_ = c.Delete(context.Background(), "b")
 //	n := f.Total(cachefake.OpDelete)
 //	_ = n
 func (f *Fake) Total(op Op) int {

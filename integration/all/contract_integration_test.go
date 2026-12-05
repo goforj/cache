@@ -86,7 +86,7 @@ func TestObserverContextPropagation_AllDrivers(t *testing.T) {
 				}
 			}))
 
-			if err := c.WithContext(ctx).SetBytes("ctx:key", []byte("v"), time.Minute); err != nil {
+			if err := c.SetBytes(ctx, "ctx:key", []byte("v"), time.Minute); err != nil {
 				t.Fatalf("SetBytes returned error: %v", err)
 			}
 
@@ -124,19 +124,19 @@ func TestLockOwnerSafety_AllDrivers(t *testing.T) {
 			}
 			key := "integration:lock:owner-safe"
 			first := cache.NewCache(store).NewLockHandle(key, ttl)
-			if locked, err := first.Acquire(); err != nil || !locked {
+			if locked, err := first.Acquire(context.Background()); err != nil || !locked {
 				t.Fatalf("first owner acquire failed: locked=%v err=%v", locked, err)
 			}
 			time.Sleep(wait)
 			second := cache.NewCache(store).NewLockHandle(key, ttl)
-			if locked, err := second.Acquire(); err != nil || !locked {
+			if locked, err := second.Acquire(context.Background()); err != nil || !locked {
 				t.Fatalf("second owner acquire failed: locked=%v err=%v", locked, err)
 			}
-			if err := first.Release(); err != nil {
+			if err := first.Release(context.Background()); err != nil {
 				t.Fatalf("stale owner release failed: %v", err)
 			}
 			contender := cache.NewCache(store).NewLockHandle(key, ttl)
-			if locked, err := contender.Acquire(); err != nil || locked {
+			if locked, err := contender.Acquire(context.Background()); err != nil || locked {
 				t.Fatalf("stale owner removed successor lock: locked=%v err=%v", locked, err)
 			}
 		})

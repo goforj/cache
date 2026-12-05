@@ -33,17 +33,17 @@ Cache resolves TTL with:
 
 | API | TTL Input | Effective TTL Written |
 |---|---|---|
-| Set / WithContext(...).Set | ttl > 0 | ttl |
-| Set / WithContext(...).Set | ttl <= 0 | defaultTTL |
-| SetString / WithContext(...).SetString | same as Set | same as Set |
+| Set | ttl > 0 | ttl |
+| Set | ttl <= 0 | defaultTTL |
+| SetString | same as Set | same as Set |
 | SetJSON / SetJSONContext | same as Set | same as Set |
-| Add / WithContext(...).Add | ttl > 0 | ttl |
-| Add / WithContext(...).Add | ttl <= 0 | defaultTTL |
-| Increment / WithContext(...).Increment | ttl > 0 | ttl |
-| Increment / WithContext(...).Increment | ttl <= 0 | defaultTTL |
-| Decrement / WithContext(...).Decrement | ttl > 0 | ttl |
-| Decrement / WithContext(...).Decrement | ttl <= 0 | defaultTTL |
-| BatchSetBytes / WithContext(...).BatchSetBytes | each key uses same rule as Set | per-key resolved TTL |
+| Add | ttl > 0 | ttl |
+| Add | ttl <= 0 | defaultTTL |
+| Increment | ttl > 0 | ttl |
+| Increment | ttl <= 0 | defaultTTL |
+| Decrement | ttl > 0 | ttl |
+| Decrement | ttl <= 0 | defaultTTL |
+| BatchSetBytes | each key uses same rule as Set | per-key resolved TTL |
 | Remember* (non-stale) | forwards ttl to Set | resolved as above |
 | RememberStale* primary key | forwards ttl to Set | resolved as above |
 | RateLimit* bucket key | uses window as TTL | exactly window (must be > 0) |
@@ -134,7 +134,7 @@ Refresh-ahead caveats:
   - mixed-version deployments remain vulnerable until binaries with legacy unconditional unlock behavior have been drained
   - use short TTLs, keep critical sections bounded, and keep protected work idempotent
 
-## Rate limiting (RateLimit, WithContext(...).RateLimit)
+## Rate limiting (RateLimit)
 
 - Algorithm: fixed-window counter.
 - Keying: bucketKey = key + ":" + floor(now/window).

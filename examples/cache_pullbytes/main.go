@@ -15,7 +15,7 @@ func main() {
 	// Example: pull and delete
 	ctx := context.Background()
 	c := cache.NewCache(cache.NewMemoryStore(ctx))
-	_ = c.SetString("preview:banner:42", "abc", time.Minute)
-	body, ok, _ := c.PullBytes("preview:banner:42")
+	_ = c.SetString(ctx, "preview:banner:42", "abc", time.Minute)
+	body, ok, _ := c.PullBytes(ctx, "preview:banner:42")
 	fmt.Println(ok, string(body)) // true abc
 }

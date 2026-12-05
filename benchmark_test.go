@@ -16,14 +16,14 @@ type benchmarkPayload struct {
 // BenchmarkCacheGetTyped compares the compatibility function and receiver method read paths.
 func BenchmarkCacheGetTyped(b *testing.B) {
 	c := NewCache(NewMemoryStore(context.Background()))
-	if err := c.Set("key", benchmarkPayload{Name: "Ada"}, time.Hour); err != nil {
+	if err := c.Set(context.Background(), "key", benchmarkPayload{Name: "Ada"}, time.Hour); err != nil {
 		b.Fatalf("seed cache: %v", err)
 	}
 
 	b.Run("Function", func(b *testing.B) {
 		b.ReportAllocs()
 		for range b.N {
-			if _, ok, err := Get[benchmarkPayload](c, "key"); err != nil || !ok {
+			if _, ok, err := Get[benchmarkPayload](context.Background(), c, "key"); err != nil || !ok {
 				b.Fatalf("Get: ok=%v err=%v", ok, err)
 			}
 		}
@@ -31,7 +31,7 @@ func BenchmarkCacheGetTyped(b *testing.B) {
 	b.Run("Method", func(b *testing.B) {
 		b.ReportAllocs()
 		for range b.N {
-			if _, ok, err := c.Get[benchmarkPayload]("key"); err != nil || !ok {
+			if _, ok, err := c.Get[benchmarkPayload](context.Background(), "key"); err != nil || !ok {
 				b.Fatalf("Get: ok=%v err=%v", ok, err)
 			}
 		}
@@ -46,7 +46,7 @@ func BenchmarkCacheSetTyped(b *testing.B) {
 	b.Run("Function", func(b *testing.B) {
 		b.ReportAllocs()
 		for range b.N {
-			if err := Set(c, "key", value, time.Hour); err != nil {
+			if err := Set(context.Background(), c, "key", value, time.Hour); err != nil {
 				b.Fatalf("Set: %v", err)
 			}
 		}
@@ -54,7 +54,7 @@ func BenchmarkCacheSetTyped(b *testing.B) {
 	b.Run("Method", func(b *testing.B) {
 		b.ReportAllocs()
 		for range b.N {
-			if err := c.Set("key", value, time.Hour); err != nil {
+			if err := c.Set(context.Background(), "key", value, time.Hour); err != nil {
 				b.Fatalf("Set: %v", err)
 			}
 		}
@@ -64,13 +64,13 @@ func BenchmarkCacheSetTyped(b *testing.B) {
 // BenchmarkCacheGetBytes measures the primary facade read path without observers.
 func BenchmarkCacheGetBytes(b *testing.B) {
 	cache := NewCache(NewMemoryStore(context.Background()))
-	if err := cache.SetBytes("key", []byte("value"), time.Hour); err != nil {
+	if err := cache.SetBytes(context.Background(), "key", []byte("value"), time.Hour); err != nil {
 		b.Fatalf("seed cache: %v", err)
 	}
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {
-		if _, ok, err := cache.GetBytes("key"); err != nil || !ok {
+		if _, ok, err := cache.GetBytes(context.Background(), "key"); err != nil || !ok {
 			b.Fatalf("GetBytes: ok=%v err=%v", ok, err)
 		}
 	}
@@ -79,14 +79,14 @@ func BenchmarkCacheGetBytes(b *testing.B) {
 // BenchmarkCacheGetBytesParallel measures concurrent access to the in-process backend.
 func BenchmarkCacheGetBytesParallel(b *testing.B) {
 	cache := NewCache(NewMemoryStore(context.Background()))
-	if err := cache.SetBytes("key", []byte("value"), time.Hour); err != nil {
+	if err := cache.SetBytes(context.Background(), "key", []byte("value"), time.Hour); err != nil {
 		b.Fatalf("seed cache: %v", err)
 	}
 	b.ReportAllocs()
 	b.ResetTimer()
 	b.RunParallel(func(pb *testing.PB) {
 		for pb.Next() {
-			if _, ok, err := cache.GetBytes("key"); err != nil || !ok {
+			if _, ok, err := cache.GetBytes(context.Background(), "key"); err != nil || !ok {
 				b.Fatalf("GetBytes: ok=%v err=%v", ok, err)
 			}
 		}

@@ -45,15 +45,15 @@ func testBackendFaultRecoveryForDriver(t *testing.T, fx storeFactory) {
 	driver := store.Driver()
 
 	preKey := "fault:preflight"
-	if err := cache.SetBytes(preKey, []byte("ok"), time.Second); err != nil {
+	if err := cache.SetBytes(context.Background(), preKey, []byte("ok"), time.Second); err != nil {
 		t.Fatalf("preflight set failed before outage: %v", err)
 	}
-	if got, ok, err := cache.GetBytes(preKey); err != nil || !ok || string(got) != "ok" {
+	if got, ok, err := cache.GetBytes(context.Background(), preKey); err != nil || !ok || string(got) != "ok" {
 		t.Fatalf("preflight get failed before outage: ok=%v body=%q err=%v", ok, string(got), err)
 	}
 
 	lockKey := "fault:lock"
-	if locked, err := cache.TryLock(lockKey, lockTTLFor(driver)); err != nil || !locked {
+	if locked, err := cache.TryLock(context.Background(), lockKey, lockTTLFor(driver)); err != nil || !locked {
 		t.Fatalf("preflight try lock failed before outage: locked=%v err=%v", locked, err)
 	}
 
@@ -71,10 +71,10 @@ func testBackendFaultRecoveryForDriver(t *testing.T, fx storeFactory) {
 
 	t.Run("post_recovery_set_get_roundtrip", func(t *testing.T) {
 		key := "fault:recovery:roundtrip"
-		if err := postCache.SetBytes(key, []byte("alive"), time.Second); err != nil {
+		if err := postCache.SetBytes(context.Background(), key, []byte("alive"), time.Second); err != nil {
 			t.Fatalf("set after recovery failed: %v", err)
 		}
-		got, ok, err := postCache.GetBytes(key)
+		got, ok, err := postCache.GetBytes(context.Background(), key)
 		if err != nil || !ok || string(got) != "alive" {
 			t.Fatalf("get after recovery failed: ok=%v body=%q err=%v", ok, string(got), err)
 		}
@@ -83,29 +83,29 @@ func testBackendFaultRecoveryForDriver(t *testing.T, fx storeFactory) {
 	t.Run("post_recovery_lock_not_stuck", func(t *testing.T) {
 		key := "fault:recovery:lock"
 		ttl := lockTTLFor(driver)
-		locked, err := postCache.TryLock(key, ttl)
+		locked, err := postCache.TryLock(context.Background(), key, ttl)
 		if err != nil || !locked {
 			t.Fatalf("try lock after recovery failed: locked=%v err=%v", locked, err)
 		}
 		time.Sleep(lockTTLWaitForExpiry(driver))
-		locked, err = postCache.TryLock(key, ttl)
+		locked, err = postCache.TryLock(context.Background(), key, ttl)
 		if err != nil || !locked {
 			t.Fatalf("lock appears stuck after recovery/ttl expiry: locked=%v err=%v", locked, err)
 		}
-		_ = postCache.Unlock(key)
+		_ = postCache.Unlock(context.Background(), key)
 	})
 
 	t.Run("post_recovery_refresh_ahead_and_stale_paths", func(t *testing.T) {
 		refreshKey := "fault:recovery:refresh"
 		var refreshCalls atomic.Int64
-		body, err := postCache.RefreshAheadBytes(refreshKey, time.Second, 200*time.Millisecond, func() ([]byte, error) {
+		body, err := postCache.RefreshAheadBytes(context.Background(), refreshKey, time.Second, 200*time.Millisecond, func() ([]byte, error) {
 			refreshCalls.Add(1)
 			return []byte("seed"), nil
 		})
 		if err != nil || string(body) != "seed" {
 			t.Fatalf("refresh ahead miss after recovery failed: body=%q err=%v", string(body), err)
 		}
-		body, err = postCache.RefreshAheadBytes(refreshKey, time.Second, 200*time.Millisecond, func() ([]byte, error) {
+		body, err = postCache.RefreshAheadBytes(context.Background(), refreshKey, time.Second, 200*time.Millisecond, func() ([]byte, error) {
 			refreshCalls.Add(1)
 			return []byte("new"), nil
 		})
@@ -118,17 +118,17 @@ func testBackendFaultRecoveryForDriver(t *testing.T, fx storeFactory) {
 		}
 
 		staleKey := "fault:recovery:stale"
-		val, usedStale, err := postCache.RememberStaleBytes(staleKey, time.Second, 2*time.Second, func() ([]byte, error) {
+		val, usedStale, err := postCache.RememberStaleBytes(context.Background(), staleKey, time.Second, 2*time.Second, func() ([]byte, error) {
 			return []byte("stable"), nil
 		})
 		if err != nil || usedStale || string(val) != "stable" {
 			t.Fatalf("remember stale seed after recovery failed: usedStale=%v val=%q err=%v", usedStale, string(val), err)
 		}
-		if err := postCache.Delete(staleKey); err != nil {
+		if err := postCache.Delete(context.Background(), staleKey); err != nil {
 			t.Fatalf("delete fresh key after recovery failed: %v", err)
 		}
 		expected := errors.New("upstream down")
-		val, usedStale, err = postCache.RememberStaleBytes(staleKey, time.Second, 2*time.Second, func() ([]byte, error) {
+		val, usedStale, err = postCache.RememberStaleBytes(context.Background(), staleKey, time.Second, 2*time.Second, func() ([]byte, error) {
 			return nil, expected
 		})
 		if err != nil || !usedStale || string(val) != "stable" {
@@ -196,7 +196,7 @@ func assertBackendOutageErrors(t *testing.T, driverName string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	start := time.Now()
-	_, ok, err := cache.WithContext(ctx).GetBytes("fault:outage:get")
+	_, ok, err := cache.GetBytes(ctx, "fault:outage:get")
 	elapsed := time.Since(start)
 	if elapsed > 2*time.Second {
 		return fmt.Errorf("GetContext during outage returned too slowly: %v", elapsed)
@@ -208,7 +208,7 @@ func assertBackendOutageErrors(t *testing.T, driverName string) error {
 	ctx2, cancel2 := context.WithTimeout(context.Background(), timeout)
 	defer cancel2()
 	start = time.Now()
-	err = cache.WithContext(ctx2).SetBytes("fault:outage:set", []byte("x"), time.Second)
+	err = cache.SetBytes(ctx2, "fault:outage:set", []byte("x"), time.Second)
 	elapsed = time.Since(start)
 	if elapsed > 2*time.Second {
 		return fmt.Errorf("SetContext during outage returned too slowly: %v", elapsed)
@@ -220,7 +220,7 @@ func assertBackendOutageErrors(t *testing.T, driverName string) error {
 	ctx3, cancel3 := context.WithTimeout(context.Background(), timeout)
 	defer cancel3()
 	start = time.Now()
-	locked, err := cache.WithContext(ctx3).Lock("fault:outage:lock", time.Second, 25*time.Millisecond)
+	locked, err := cache.Lock(ctx3, "fault:outage:lock", time.Second, 25*time.Millisecond)
 	elapsed = time.Since(start)
 	if elapsed > 2*time.Second {
 		return fmt.Errorf("LockContext during outage returned too slowly: %v", elapsed)
@@ -242,9 +242,9 @@ func waitForDriverRecovery(t *testing.T, fx storeFactory) {
 		store, cleanup := fx.new(t)
 		cache := NewCache(store)
 		key := fmt.Sprintf("fault:recovery:probe:%d", time.Now().UnixNano())
-		err := cache.SetBytes(key, []byte("ok"), time.Second)
+		err := cache.SetBytes(context.Background(), key, []byte("ok"), time.Second)
 		if err == nil {
-			if got, ok, getErr := cache.GetBytes(key); getErr == nil && ok && string(got) == "ok" {
+			if got, ok, getErr := cache.GetBytes(context.Background(), key); getErr == nil && ok && string(got) == "ok" {
 				cleanup()
 				return
 			} else {

@@ -17,6 +17,6 @@ func main() {
 	// Example: flush all keys
 	ctx := context.Background()
 	c := cache.NewCache(cache.NewMemoryStore(ctx))
-	_ = c.SetBytes("a", []byte("1"), time.Minute)
-	fmt.Println(c.Flush() == nil) // true
+	_ = c.SetBytes(ctx, "a", []byte("1"), time.Minute)
+	fmt.Println(c.Flush(ctx) == nil) // true
 }

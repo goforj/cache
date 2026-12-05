@@ -31,45 +31,45 @@ func TestGenericMethodSurface(t *testing.T) {
 	_ = (*Cache).Remember[payload]
 	_ = (*Cache).RememberStale[payload]
 
-	if err := set(c, "method:get", payload{Name: "Ada"}, time.Minute); err != nil {
+	if err := set(c, ctx, "method:get", payload{Name: "Ada"}, time.Minute); err != nil {
 		t.Fatalf("Set method expression failed: %v", err)
 	}
-	got, ok, err := get("method:get")
+	got, ok, err := get(ctx, "method:get")
 	if err != nil || !ok || got.Name != "Ada" {
 		t.Fatalf("Get method value failed: ok=%v got=%+v err=%v", ok, got, err)
 	}
 
-	if err := c.SetJSON("method:json", payload{Name: "Grace"}, time.Minute); err != nil {
+	if err := c.SetJSON(context.Background(), "method:json", payload{Name: "Grace"}, time.Minute); err != nil {
 		t.Fatalf("SetJSON method failed: %v", err)
 	}
-	got, ok, err = c.GetJSON[payload]("method:json")
+	got, ok, err = c.GetJSON[payload](context.Background(), "method:json")
 	if err != nil || !ok || got.Name != "Grace" {
 		t.Fatalf("GetJSON method failed: ok=%v got=%+v err=%v", ok, got, err)
 	}
 
-	if err := c.Set("method:pull", payload{Name: "Linus"}, time.Minute); err != nil {
+	if err := c.Set(context.Background(), "method:pull", payload{Name: "Linus"}, time.Minute); err != nil {
 		t.Fatalf("seed Pull method: %v", err)
 	}
-	got, ok, err = c.Pull[payload]("method:pull")
+	got, ok, err = c.Pull[payload](context.Background(), "method:pull")
 	if err != nil || !ok || got.Name != "Linus" {
 		t.Fatalf("Pull method failed: ok=%v got=%+v err=%v", ok, got, err)
 	}
 
-	remembered, err := c.Remember("method:remember", time.Minute, func() (payload, error) {
+	remembered, err := c.Remember(context.Background(), "method:remember", time.Minute, func() (payload, error) {
 		return payload{Name: "Margaret"}, nil
 	})
 	if err != nil || remembered.Name != "Margaret" {
 		t.Fatalf("Remember method failed: got=%+v err=%v", remembered, err)
 	}
 
-	stale, usedStale, err := c.RememberStale("method:stale", time.Minute, 2*time.Minute, func() (payload, error) {
+	stale, usedStale, err := c.RememberStale(context.Background(), "method:stale", time.Minute, 2*time.Minute, func() (payload, error) {
 		return payload{Name: "Barbara"}, nil
 	})
 	if err != nil || usedStale || stale.Name != "Barbara" {
 		t.Fatalf("RememberStale method failed: stale=%v got=%+v err=%v", usedStale, stale, err)
 	}
 
-	refreshed, err := c.RefreshAhead("method:refresh", time.Minute, 10*time.Second, func() (payload, error) {
+	refreshed, err := c.RefreshAhead(context.Background(), "method:refresh", time.Minute, 10*time.Second, func() (payload, error) {
 		return payload{Name: "Edsger"}, nil
 	})
 	if err != nil || refreshed.Name != "Edsger" {
@@ -80,7 +80,7 @@ func TestGenericMethodSurface(t *testing.T) {
 		Encode: func(value int) ([]byte, error) { return []byte(strconv.Itoa(value)), nil },
 		Decode: func(body []byte) (int, error) { return strconv.Atoi(string(body)) },
 	}
-	custom, err := c.RefreshAheadValueWithCodec("method:codec", time.Minute, 10*time.Second, func() (int, error) {
+	custom, err := c.RefreshAheadValueWithCodec(context.Background(), "method:codec", time.Minute, 10*time.Second, func() (int, error) {
 		return 27, nil
 	}, codec)
 	if err != nil || custom != 27 {
@@ -93,19 +93,19 @@ func TestGenericMethodNilCallbacks(t *testing.T) {
 	t.Parallel()
 	c := NewCache(NewMemoryStore(context.Background()))
 
-	if _, err := c.RefreshAhead[int]("method:nil:refresh", time.Minute, time.Second, nil); err == nil {
+	if _, err := c.RefreshAhead[int](context.Background(), "method:nil:refresh", time.Minute, time.Second, nil); err == nil {
 		t.Fatal("expected RefreshAhead to reject a nil callback")
 	}
-	if _, err := c.Remember[int]("method:nil:remember", time.Minute, nil); err == nil {
+	if _, err := c.Remember[int](context.Background(), "method:nil:remember", time.Minute, nil); err == nil {
 		t.Fatal("expected Remember to reject a nil callback")
 	}
-	if _, _, err := c.RememberStale[int]("method:nil:stale", time.Minute, 2*time.Minute, nil); err == nil {
+	if _, _, err := c.RememberStale[int](context.Background(), "method:nil:stale", time.Minute, 2*time.Minute, nil); err == nil {
 		t.Fatal("expected RememberStale to reject a nil callback")
 	}
 }
 
-// TestGenericMethodsDeliverBoundContext verifies typed methods use the context attached to their receiver.
-func TestGenericMethodsDeliverBoundContext(t *testing.T) {
+// TestGenericMethodsDeliverOperationContext verifies typed methods forward the context supplied to each operation.
+func TestGenericMethodsDeliverOperationContext(t *testing.T) {
 	type contextKey struct{}
 	ctx := context.WithValue(context.Background(), contextKey{}, "bound")
 	var observed []context.Context
@@ -113,15 +113,15 @@ func TestGenericMethodsDeliverBoundContext(t *testing.T) {
 		observed = append(observed, got)
 	}))
 
-	if err := c.WithContext(ctx).Set("context:key", "value", time.Minute); err != nil {
-		t.Fatalf("Set with bound context failed: %v", err)
+	if err := c.Set(ctx, "context:key", "value", time.Minute); err != nil {
+		t.Fatalf("Set with operation context failed: %v", err)
 	}
 	if len(observed) == 0 {
 		t.Fatal("expected observer calls")
 	}
 	for _, got := range observed {
 		if got.Value(contextKey{}) != "bound" {
-			t.Fatalf("observer received unbound context: %v", got)
+			t.Fatalf("observer received unexpected context: %v", got)
 		}
 	}
 
@@ -152,32 +152,32 @@ func TestGenericTypedWrappers(t *testing.T) {
 		Name string `json:"name"`
 	}
 
-	if err := Set(c, "typed:set", payload{Name: "Ada"}, time.Second); err != nil {
+	if err := Set(context.Background(), c, "typed:set", payload{Name: "Ada"}, time.Second); err != nil {
 		t.Fatalf("Set failed: %v", err)
 	}
-	if err := Set(c.WithContext(ctx), "typed:setctx", payload{Name: "Grace"}, time.Second); err != nil {
-		t.Fatalf("Set with bound context failed: %v", err)
+	if err := Set(ctx, c, "typed:setctx", payload{Name: "Grace"}, time.Second); err != nil {
+		t.Fatalf("Set with operation context failed: %v", err)
 	}
 
-	got, ok, err := Get[payload](c, "typed:set")
+	got, ok, err := Get[payload](context.Background(), c, "typed:set")
 	if err != nil || !ok || got.Name != "Ada" {
 		t.Fatalf("Get failed: ok=%v got=%+v err=%v", ok, got, err)
 	}
-	got, ok, err = Get[payload](c.WithContext(ctx), "typed:setctx")
+	got, ok, err = Get[payload](ctx, c, "typed:setctx")
 	if err != nil || !ok || got.Name != "Grace" {
-		t.Fatalf("Get with bound context failed: ok=%v got=%+v err=%v", ok, got, err)
+		t.Fatalf("Get with operation context failed: ok=%v got=%+v err=%v", ok, got, err)
 	}
 
-	if err := Set(c, "typed:pull", payload{Name: "Linus"}, time.Second); err != nil {
+	if err := Set(context.Background(), c, "typed:pull", payload{Name: "Linus"}, time.Second); err != nil {
 		t.Fatalf("seed pull failed: %v", err)
 	}
-	pulled, ok, err := Pull[payload](c, "typed:pull")
+	pulled, ok, err := Pull[payload](context.Background(), c, "typed:pull")
 	if err != nil || !ok || pulled.Name != "Linus" {
 		t.Fatalf("Pull failed: ok=%v got=%+v err=%v", ok, pulled, err)
 	}
-	pulled, ok, err = Pull[payload](c.WithContext(ctx), "typed:pull")
+	pulled, ok, err = Pull[payload](ctx, c, "typed:pull")
 	if err != nil || ok {
-		t.Fatalf("Pull with bound context miss expected after pull: ok=%v got=%+v err=%v", ok, pulled, err)
+		t.Fatalf("Pull with operation context miss expected after pull: ok=%v got=%+v err=%v", ok, pulled, err)
 	}
 }
 
@@ -191,30 +191,30 @@ func TestGenericRefreshAheadAndRememberStaleWrappers(t *testing.T) {
 		Name string `json:"name"`
 	}
 
-	v, err := RefreshAhead[payload](c, "ra:typed", time.Second, 200*time.Millisecond, func() (payload, error) {
+	v, err := RefreshAhead[payload](context.Background(), c, "ra:typed", time.Second, 200*time.Millisecond, func() (payload, error) {
 		return payload{Name: "Ada"}, nil
 	})
 	if err != nil || v.Name != "Ada" {
 		t.Fatalf("RefreshAhead failed: v=%+v err=%v", v, err)
 	}
-	v, err = RefreshAhead[payload](c.WithContext(ctx), "ra:typed", time.Second, 200*time.Millisecond, func() (payload, error) {
+	v, err = RefreshAhead[payload](ctx, c, "ra:typed", time.Second, 200*time.Millisecond, func() (payload, error) {
 		return payload{Name: "Grace"}, nil
 	})
 	if err != nil || v.Name != "Ada" {
-		t.Fatalf("RefreshAhead with bound context cached path failed: v=%+v err=%v", v, err)
+		t.Fatalf("RefreshAhead with operation context cached path failed: v=%+v err=%v", v, err)
 	}
 
-	rs, usedStale, err := RememberStale[payload](c, "rs:typed", time.Second, 2*time.Second, func() (payload, error) {
+	rs, usedStale, err := RememberStale[payload](context.Background(), c, "rs:typed", time.Second, 2*time.Second, func() (payload, error) {
 		return payload{Name: "Linus"}, nil
 	})
 	if err != nil || usedStale || rs.Name != "Linus" {
 		t.Fatalf("RememberStale failed: usedStale=%v v=%+v err=%v", usedStale, rs, err)
 	}
-	rs, usedStale, err = RememberStale[payload](c.WithContext(ctx), "rs:typed", time.Second, 2*time.Second, func() (payload, error) {
+	rs, usedStale, err = RememberStale[payload](ctx, c, "rs:typed", time.Second, 2*time.Second, func() (payload, error) {
 		return payload{Name: "Other"}, nil
 	})
 	if err != nil || usedStale || rs.Name != "Linus" {
-		t.Fatalf("RememberStale with bound context cached path failed: usedStale=%v v=%+v err=%v", usedStale, rs, err)
+		t.Fatalf("RememberStale with operation context cached path failed: usedStale=%v v=%+v err=%v", usedStale, rs, err)
 	}
 }
 
@@ -229,33 +229,33 @@ func TestGenericWrapperErrorBranches(t *testing.T) {
 	}
 
 	// Decode error path for bound-context Get/Pull.
-	if err := c.SetBytes("bad:json", []byte("not-json"), time.Second); err != nil {
+	if err := c.SetBytes(context.Background(), "bad:json", []byte("not-json"), time.Second); err != nil {
 		t.Fatalf("seed bad json failed: %v", err)
 	}
-	if _, ok, err := Get[payload](c.WithContext(ctx), "bad:json"); err == nil || ok {
+	if _, ok, err := Get[payload](ctx, c, "bad:json"); err == nil || ok {
 		t.Fatalf("expected bound-context Get decode error, ok=%v err=%v", ok, err)
 	}
-	if _, ok, err := Pull[payload](c.WithContext(ctx), "bad:json"); err == nil || ok {
+	if _, ok, err := Pull[payload](ctx, c, "bad:json"); err == nil || ok {
 		t.Fatalf("expected bound-context Pull decode error, ok=%v err=%v", ok, err)
 	}
 
 	// Encode error path for Set using unsupported JSON type.
-	if err := Set[func()](c.WithContext(ctx), "bad:set", func() {}, time.Second); err == nil {
+	if err := Set[func()](ctx, c, "bad:set", func() {}, time.Second); err == nil {
 		t.Fatalf("expected bound-context Set encode error for func value")
 	}
 
 	// Nil callback guards for typed wrappers.
-	if _, err := RefreshAhead[payload](c, "ra:nil", time.Second, 200*time.Millisecond, nil); err == nil {
+	if _, err := RefreshAhead[payload](context.Background(), c, "ra:nil", time.Second, 200*time.Millisecond, nil); err == nil {
 		t.Fatalf("expected RefreshAhead nil callback error")
 	}
-	if _, err := RefreshAhead[payload](c.WithContext(ctx), "ra:nilctx", time.Second, 200*time.Millisecond, nil); err == nil {
-		t.Fatalf("expected RefreshAhead with bound context nil callback error")
+	if _, err := RefreshAhead[payload](ctx, c, "ra:nilctx", time.Second, 200*time.Millisecond, nil); err == nil {
+		t.Fatalf("expected RefreshAhead with operation context nil callback error")
 	}
-	if _, _, err := RememberStale[payload](c, "rs:nil", time.Second, 2*time.Second, nil); err == nil {
+	if _, _, err := RememberStale[payload](context.Background(), c, "rs:nil", time.Second, 2*time.Second, nil); err == nil {
 		t.Fatalf("expected RememberStale nil callback error")
 	}
-	if _, _, err := RememberStale[payload](c.WithContext(ctx), "rs:nilctx", time.Second, 2*time.Second, nil); err == nil {
-		t.Fatalf("expected RememberStale with bound context nil callback error")
+	if _, _, err := RememberStale[payload](ctx, c, "rs:nilctx", time.Second, 2*time.Second, nil); err == nil {
+		t.Fatalf("expected RememberStale with operation context nil callback error")
 	}
 }
 

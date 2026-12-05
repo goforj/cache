@@ -96,16 +96,16 @@ func TestObserverContract_HelperOpsEmitExpectedMetadata(t *testing.T) {
 
 	t.Run("get_hit_and_miss", func(t *testing.T) {
 		before := obs.len()
-		if _, ok, err := c.WithContext(ctx).GetBytes("missing:get"); err != nil || ok {
+		if _, ok, err := c.GetBytes(ctx, "missing:get"); err != nil || ok {
 			t.Fatalf("expected miss: ok=%v err=%v", ok, err)
 		}
 		assertLast(t, before, "get", "missing:get", false, nil)
 
-		if err := c.WithContext(ctx).SetBytes("present:get", []byte("v"), time.Minute); err != nil {
+		if err := c.SetBytes(ctx, "present:get", []byte("v"), time.Minute); err != nil {
 			t.Fatalf("set failed: %v", err)
 		}
 		before = obs.len()
-		if _, ok, err := c.WithContext(ctx).GetBytes("present:get"); err != nil || !ok {
+		if _, ok, err := c.GetBytes(ctx, "present:get"); err != nil || !ok {
 			t.Fatalf("expected hit: ok=%v err=%v", ok, err)
 		}
 		assertLast(t, before, "get", "present:get", true, nil)
@@ -113,13 +113,13 @@ func TestObserverContract_HelperOpsEmitExpectedMetadata(t *testing.T) {
 
 	t.Run("string_and_json_helpers", func(t *testing.T) {
 		before := obs.len()
-		if err := c.WithContext(ctx).SetString("s:key", "value", time.Minute); err != nil {
+		if err := c.SetString(ctx, "s:key", "value", time.Minute); err != nil {
 			t.Fatalf("set string failed: %v", err)
 		}
 		assertLast(t, before, "set_string", "s:key", false, nil)
 
 		before = obs.len()
-		if _, ok, err := c.WithContext(ctx).GetString("s:key"); err != nil || !ok {
+		if _, ok, err := c.GetString(ctx, "s:key"); err != nil || !ok {
 			t.Fatalf("get string failed: ok=%v err=%v", ok, err)
 		}
 		assertLast(t, before, "get_string", "s:key", true, nil)
@@ -128,13 +128,13 @@ func TestObserverContract_HelperOpsEmitExpectedMetadata(t *testing.T) {
 			Name string `json:"name"`
 		}
 		before = obs.len()
-		if err := SetJSON(c.WithContext(ctx), "j:key", payload{Name: "Ada"}, time.Minute); err != nil {
+		if err := SetJSON(ctx, c, "j:key", payload{Name: "Ada"}, time.Minute); err != nil {
 			t.Fatalf("set json failed: %v", err)
 		}
 		assertLast(t, before, "set_json", "j:key", false, nil)
 
 		before = obs.len()
-		if _, ok, err := GetJSON[payload](c.WithContext(ctx), "j:key"); err != nil || !ok {
+		if _, ok, err := GetJSON[payload](ctx, c, "j:key"); err != nil || !ok {
 			t.Fatalf("get json failed: ok=%v err=%v", ok, err)
 		}
 		assertLast(t, before, "get_json", "j:key", true, nil)
@@ -142,27 +142,27 @@ func TestObserverContract_HelperOpsEmitExpectedMetadata(t *testing.T) {
 
 	t.Run("add_and_counters", func(t *testing.T) {
 		before := obs.len()
-		created, err := c.WithContext(ctx).Add("add:key", []byte("1"), time.Minute)
+		created, err := c.Add(ctx, "add:key", []byte("1"), time.Minute)
 		if err != nil || !created {
 			t.Fatalf("add create failed: created=%v err=%v", created, err)
 		}
 		assertLast(t, before, "add", "add:key", true, nil)
 
 		before = obs.len()
-		created, err = c.WithContext(ctx).Add("add:key", []byte("2"), time.Minute)
+		created, err = c.Add(ctx, "add:key", []byte("2"), time.Minute)
 		if err != nil || created {
 			t.Fatalf("add duplicate failed: created=%v err=%v", created, err)
 		}
 		assertLast(t, before, "add", "add:key", false, nil)
 
 		before = obs.len()
-		if _, err := c.WithContext(ctx).Increment("ctr:key", 2, time.Minute); err != nil {
+		if _, err := c.Increment(ctx, "ctr:key", 2, time.Minute); err != nil {
 			t.Fatalf("increment failed: %v", err)
 		}
 		assertLast(t, before, "increment", "ctr:key", true, nil)
 
 		before = obs.len()
-		if _, err := c.WithContext(ctx).Decrement("ctr:key", 1, time.Minute); err != nil {
+		if _, err := c.Decrement(ctx, "ctr:key", 1, time.Minute); err != nil {
 			t.Fatalf("decrement failed: %v", err)
 		}
 		assertLast(t, before, "decrement", "ctr:key", true, nil)
@@ -170,14 +170,14 @@ func TestObserverContract_HelperOpsEmitExpectedMetadata(t *testing.T) {
 
 	t.Run("locking", func(t *testing.T) {
 		before := obs.len()
-		locked, err := c.WithContext(ctx).TryLock("lock:key", time.Minute)
+		locked, err := c.TryLock(ctx, "lock:key", time.Minute)
 		if err != nil || !locked {
 			t.Fatalf("try lock failed: locked=%v err=%v", locked, err)
 		}
 		assertLast(t, before, "try_lock", "lock:key", true, nil)
 
 		before = obs.len()
-		if err := c.WithContext(ctx).Unlock("lock:key"); err != nil {
+		if err := c.Unlock(ctx, "lock:key"); err != nil {
 			t.Fatalf("unlock failed: %v", err)
 		}
 		assertLast(t, before, "unlock", "lock:key", true, nil)
@@ -188,54 +188,54 @@ func TestObserverContract_HelperOpsEmitExpectedMetadata(t *testing.T) {
 			t.Fatalf("lock failed: locked=%v err=%v", locked, err)
 		}
 		assertLast(t, before, "lock", "lock:key2", true, nil)
-		_ = c.WithContext(ctx).Unlock("lock:key2")
+		_ = c.Unlock(ctx, "lock:key2")
 	})
 
 	t.Run("stale_unlock_reports_miss", func(t *testing.T) {
 		store := NewMemoryStore(ctx)
 		first := NewCache(store).WithObserver(obs)
 		second := NewCache(store)
-		if locked, err := first.TryLock("lock:stale-observer", 20*time.Millisecond); err != nil || !locked {
+		if locked, err := first.TryLock(context.Background(), "lock:stale-observer", 20*time.Millisecond); err != nil || !locked {
 			t.Fatalf("first acquire failed: locked=%v err=%v", locked, err)
 		}
 		time.Sleep(30 * time.Millisecond)
-		if locked, err := second.TryLock("lock:stale-observer", time.Second); err != nil || !locked {
+		if locked, err := second.TryLock(context.Background(), "lock:stale-observer", time.Second); err != nil || !locked {
 			t.Fatalf("second acquire failed: locked=%v err=%v", locked, err)
 		}
 		before := obs.len()
-		if err := first.Unlock("lock:stale-observer"); err != nil {
+		if err := first.Unlock(context.Background(), "lock:stale-observer"); err != nil {
 			t.Fatalf("stale unlock failed: %v", err)
 		}
 		assertLast(t, before, "unlock", "lock:stale-observer", false, nil)
 	})
 
 	t.Run("pull_delete_delete_many_flush", func(t *testing.T) {
-		if err := c.WithContext(ctx).SetBytes("pull:key", []byte("v"), time.Minute); err != nil {
+		if err := c.SetBytes(ctx, "pull:key", []byte("v"), time.Minute); err != nil {
 			t.Fatalf("seed pull failed: %v", err)
 		}
 		before := obs.len()
-		if _, ok, err := c.WithContext(ctx).PullBytes("pull:key"); err != nil || !ok {
+		if _, ok, err := c.PullBytes(ctx, "pull:key"); err != nil || !ok {
 			t.Fatalf("pull failed: ok=%v err=%v", ok, err)
 		}
 		assertLast(t, before, "pull", "pull:key", true, nil)
 
-		if err := c.WithContext(ctx).SetBytes("del:key", []byte("v"), time.Minute); err != nil {
+		if err := c.SetBytes(ctx, "del:key", []byte("v"), time.Minute); err != nil {
 			t.Fatalf("seed delete failed: %v", err)
 		}
 		before = obs.len()
-		if err := c.WithContext(ctx).Delete("del:key"); err != nil {
+		if err := c.Delete(ctx, "del:key"); err != nil {
 			t.Fatalf("delete failed: %v", err)
 		}
 		assertLast(t, before, "delete", "del:key", true, nil)
 
-		if err := c.WithContext(ctx).SetBytes("dm:a", []byte("1"), time.Minute); err != nil {
+		if err := c.SetBytes(ctx, "dm:a", []byte("1"), time.Minute); err != nil {
 			t.Fatalf("seed delete many a failed: %v", err)
 		}
-		if err := c.WithContext(ctx).SetBytes("dm:b", []byte("2"), time.Minute); err != nil {
+		if err := c.SetBytes(ctx, "dm:b", []byte("2"), time.Minute); err != nil {
 			t.Fatalf("seed delete many b failed: %v", err)
 		}
 		before = obs.len()
-		if err := c.WithContext(ctx).DeleteMany("dm:a", "dm:b"); err != nil {
+		if err := c.DeleteMany(ctx, "dm:a", "dm:b"); err != nil {
 			t.Fatalf("delete many failed: %v", err)
 		}
 		events := obs.eventsSince(before)
@@ -249,7 +249,7 @@ func TestObserverContract_HelperOpsEmitExpectedMetadata(t *testing.T) {
 		}
 
 		before = obs.len()
-		if err := c.WithContext(ctx).Flush(); err != nil {
+		if err := c.Flush(ctx); err != nil {
 			t.Fatalf("flush failed: %v", err)
 		}
 		assertLast(t, before, "flush", "", true, nil)
@@ -265,7 +265,7 @@ func TestObserverContract_HelperOpsEmitExpectedMetadata(t *testing.T) {
 		assertLast(t, before, "remember", "remember:key", true, nil)
 
 		before = obs.len()
-		if _, err := Remember[string](c.WithContext(ctx), "remember:string", time.Minute, func() (string, error) {
+		if _, err := Remember[string](ctx, c, "remember:string", time.Minute, func() (string, error) {
 			return "v", nil
 		}); err != nil {
 			t.Fatalf("remember string failed: %v", err)
@@ -277,7 +277,7 @@ func TestObserverContract_HelperOpsEmitExpectedMetadata(t *testing.T) {
 			Name string `json:"name"`
 		}
 		before = obs.len()
-		if _, err := Remember[payload](c.WithContext(ctx), "remember:json", time.Minute, func() (payload, error) {
+		if _, err := Remember[payload](ctx, c, "remember:json", time.Minute, func() (payload, error) {
 			return payload{Name: "Ada"}, nil
 		}); err != nil {
 			t.Fatalf("remember json failed: %v", err)
@@ -285,7 +285,7 @@ func TestObserverContract_HelperOpsEmitExpectedMetadata(t *testing.T) {
 		assertLast(t, before, "set", "remember:json", false, nil)
 
 		before = obs.len()
-		if _, _, err := RememberStale[string](c.WithContext(ctx), "remember:stale", time.Minute, 2*time.Minute, func() (string, error) {
+		if _, _, err := RememberStale[string](ctx, c, "remember:stale", time.Minute, 2*time.Minute, func() (string, error) {
 			return "v", nil
 		}); err != nil {
 			t.Fatalf("remember stale failed: %v", err)
@@ -303,7 +303,7 @@ func TestObserverContract_HelperOpsEmitExpectedMetadata(t *testing.T) {
 
 	t.Run("rate_limit_helpers_emit_increment_ops", func(t *testing.T) {
 		before := obs.len()
-		if _, err := c.WithContext(ctx).RateLimit("rl:key", 5, time.Minute); err != nil {
+		if _, err := c.RateLimit(ctx, "rl:key", 5, time.Minute); err != nil {
 			t.Fatalf("rate limit failed: %v", err)
 		}
 		last := assertLast(t, before, "increment", "*", true, nil)
@@ -312,7 +312,7 @@ func TestObserverContract_HelperOpsEmitExpectedMetadata(t *testing.T) {
 		}
 
 		before = obs.len()
-		if _, err := c.WithContext(ctx).RateLimit("rl:key2", 5, time.Minute); err != nil {
+		if _, err := c.RateLimit(ctx, "rl:key2", 5, time.Minute); err != nil {
 			t.Fatalf("rate limit failed: %v", err)
 		}
 		last = assertLast(t, before, "increment", "*", true, nil)
@@ -338,11 +338,11 @@ func TestObserverContract_ErrorPropagation(t *testing.T) {
 	}
 
 	t.Run("get_json_decode_error", func(t *testing.T) {
-		if err := c.WithContext(ctx).SetBytes("bad:json", []byte("{"), time.Minute); err != nil {
+		if err := c.SetBytes(ctx, "bad:json", []byte("{"), time.Minute); err != nil {
 			t.Fatalf("seed bad json failed: %v", err)
 		}
 		before := obs.len()
-		_, ok, err := GetJSON[map[string]any](c.WithContext(ctx), "bad:json")
+		_, ok, err := GetJSON[map[string]any](ctx, c, "bad:json")
 		if err == nil || ok {
 			t.Fatalf("expected decode error and miss semantics: ok=%v err=%v", ok, err)
 		}
@@ -383,11 +383,11 @@ func TestObserverContract_ErrorPropagation(t *testing.T) {
 	})
 
 	t.Run("lock_context_timeout", func(t *testing.T) {
-		locked, err := c.WithContext(ctx).TryLock("lock:timeout", time.Minute)
+		locked, err := c.TryLock(ctx, "lock:timeout", time.Minute)
 		if err != nil || !locked {
 			t.Fatalf("seed lock failed: locked=%v err=%v", locked, err)
 		}
-		t.Cleanup(func() { _ = c.Unlock("lock:timeout") })
+		t.Cleanup(func() { _ = c.Unlock(context.Background(), "lock:timeout") })
 
 		lockCtx, cancel := context.WithTimeout(ctx, 15*time.Millisecond)
 		defer cancel()

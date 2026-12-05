@@ -18,7 +18,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/docker/go-connections/nat"
 	"github.com/nats-io/nats.go"
 	testcontainers "github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
@@ -202,72 +201,72 @@ type benchProfile struct {
 
 // doSetBytes executes the byte write measured by the benchmark harness.
 func doSetBytes(ctx context.Context, c *cache.Cache) {
-	_ = c.SetBytes("bench:key", []byte("v"), time.Minute)
+	_ = c.SetBytes(ctx, "bench:key", []byte("v"), time.Minute)
 }
 
 // doSetString executes the string write measured by the benchmark harness.
 func doSetString(ctx context.Context, c *cache.Cache) {
-	_ = c.SetString("bench:key", "v", time.Minute)
+	_ = c.SetString(ctx, "bench:key", "v", time.Minute)
 }
 
 // doSetTypedString executes the typed string write measured by the benchmark harness.
 func doSetTypedString(ctx context.Context, c *cache.Cache) {
-	_ = cache.Set(c, "bench:key", "v", time.Minute)
+	_ = cache.Set(ctx, c, "bench:key", "v", time.Minute)
 }
 
 // doSetTypedStruct executes the typed struct write measured by the benchmark harness.
 func doSetTypedStruct(ctx context.Context, c *cache.Cache) {
-	_ = cache.Set(c, "bench:key", benchProfile{Name: "Ada", Level: 7}, time.Minute)
+	_ = cache.Set(ctx, c, "bench:key", benchProfile{Name: "Ada", Level: 7}, time.Minute)
 }
 
 // setupGetBytes seeds the byte value required by the timed lookup benchmark.
 func setupGetBytes(ctx context.Context, c *cache.Cache) {
-	_ = c.SetBytes("bench:key", []byte("v"), time.Minute)
+	_ = c.SetBytes(ctx, "bench:key", []byte("v"), time.Minute)
 }
 
 // setupGetString seeds the string value required by the timed lookup benchmark.
 func setupGetString(ctx context.Context, c *cache.Cache) {
-	_ = c.SetString("bench:key", "v", time.Minute)
+	_ = c.SetString(ctx, "bench:key", "v", time.Minute)
 }
 
 // setupGetTypedString seeds the typed string required by the timed lookup benchmark.
 func setupGetTypedString(ctx context.Context, c *cache.Cache) {
-	_ = cache.Set(c, "bench:key", "v", time.Minute)
+	_ = cache.Set(ctx, c, "bench:key", "v", time.Minute)
 }
 
 // setupGetTypedStruct seeds the typed struct required by the timed lookup benchmark.
 func setupGetTypedStruct(ctx context.Context, c *cache.Cache) {
-	_ = cache.Set(c, "bench:key", benchProfile{Name: "Ada", Level: 7}, time.Minute)
+	_ = cache.Set(ctx, c, "bench:key", benchProfile{Name: "Ada", Level: 7}, time.Minute)
 }
 
 // setupDelete seeds the key required by the timed delete benchmark.
 func setupDelete(ctx context.Context, c *cache.Cache) {
-	_ = c.SetBytes("bench:key", []byte("v"), time.Minute)
+	_ = c.SetBytes(ctx, "bench:key", []byte("v"), time.Minute)
 }
 
 // doGetBytes executes the byte lookup measured by the benchmark harness.
 func doGetBytes(ctx context.Context, c *cache.Cache) {
-	_, _, _ = c.GetBytes("bench:key")
+	_, _, _ = c.GetBytes(ctx, "bench:key")
 }
 
 // doGetString executes the string lookup measured by the benchmark harness.
 func doGetString(ctx context.Context, c *cache.Cache) {
-	_, _, _ = c.GetString("bench:key")
+	_, _, _ = c.GetString(ctx, "bench:key")
 }
 
 // doGetTypedString executes the typed string lookup measured by the benchmark harness.
 func doGetTypedString(ctx context.Context, c *cache.Cache) {
-	_, _, _ = cache.Get[string](c, "bench:key")
+	_, _, _ = cache.Get[string](ctx, c, "bench:key")
 }
 
 // doGetTypedStruct executes the typed struct lookup measured by the benchmark harness.
 func doGetTypedStruct(ctx context.Context, c *cache.Cache) {
-	_, _, _ = cache.Get[benchProfile](c, "bench:key")
+	_, _, _ = cache.Get[benchProfile](ctx, c, "bench:key")
 }
 
 // doDelete executes the delete operation measured by the benchmark harness.
 func doDelete(ctx context.Context, c *cache.Cache) {
-	_ = c.Delete("bench:key")
+	_ = c.Delete(ctx, "bench:key")
 }
 
 // natsBenchURL resolves the optional NATS endpoint used by local benchmark runs.
@@ -1192,7 +1191,7 @@ func startContainer(ctx context.Context, req testcontainers.ContainerRequest, po
 		_ = c.Terminate(ctx)
 		return nil, "", err
 	}
-	mapped, err := c.MappedPort(ctx, nat.Port(port))
+	mapped, err := c.MappedPort(ctx, port)
 	if err != nil {
 		_ = c.Terminate(ctx)
 		return nil, "", err

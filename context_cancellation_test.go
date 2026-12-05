@@ -118,7 +118,7 @@ func TestContextCancellation_GetSetLockReturnPromptlyAndRespectContext(t *testin
 		defer cancel()
 
 		start := time.Now()
-		_, ok, err := c.WithContext(ctx).GetBytes("k")
+		_, ok, err := c.GetBytes(ctx, "k")
 		elapsed := time.Since(start)
 
 		if ok {
@@ -142,7 +142,7 @@ func TestContextCancellation_GetSetLockReturnPromptlyAndRespectContext(t *testin
 		defer cancel()
 
 		start := time.Now()
-		err := c.WithContext(ctx).SetBytes("k", []byte("v"), time.Minute)
+		err := c.SetBytes(ctx, "k", []byte("v"), time.Minute)
 		elapsed := time.Since(start)
 
 		if err == nil || err != context.DeadlineExceeded {
@@ -244,7 +244,7 @@ func TestContextCancellation_RefreshAheadAndRememberHelpersDoNotInvokeCallbacks(
 			run: func(t *testing.T, c *Cache, ctx context.Context) {
 				t.Helper()
 				called := false
-				_, err := c.WithContext(ctx).Remember("rs", time.Minute, func() (string, error) {
+				_, err := c.Remember(ctx, "rs", time.Minute, func() (string, error) {
 					called = true
 					return "v", nil
 				})
@@ -263,7 +263,7 @@ func TestContextCancellation_RefreshAheadAndRememberHelpersDoNotInvokeCallbacks(
 				t.Helper()
 				called := false
 				type payload struct{ Name string }
-				_, err := c.WithContext(ctx).Remember("rj", time.Minute, func() (payload, error) {
+				_, err := c.Remember(ctx, "rj", time.Minute, func() (payload, error) {
 					called = true
 					return payload{Name: "Ada"}, nil
 				})
@@ -281,7 +281,7 @@ func TestContextCancellation_RefreshAheadAndRememberHelpersDoNotInvokeCallbacks(
 			run: func(t *testing.T, c *Cache, ctx context.Context) {
 				t.Helper()
 				called := false
-				_, _, err := c.WithContext(ctx).RememberStale("rst", time.Minute, 2*time.Minute, func() (map[string]string, error) {
+				_, _, err := c.RememberStale(ctx, "rst", time.Minute, 2*time.Minute, func() (map[string]string, error) {
 					called = true
 					return map[string]string{"name": "Ada"}, nil
 				})
@@ -299,7 +299,7 @@ func TestContextCancellation_RefreshAheadAndRememberHelpersDoNotInvokeCallbacks(
 			run: func(t *testing.T, c *Cache, ctx context.Context) {
 				t.Helper()
 				type payload struct{ Name string }
-				_, ok, err := c.WithContext(ctx).GetJSON[payload]("gj")
+				_, ok, err := c.GetJSON[payload](ctx, "gj")
 				if ok {
 					t.Fatalf("expected miss on canceled get json")
 				}
@@ -314,7 +314,7 @@ func TestContextCancellation_RefreshAheadAndRememberHelpersDoNotInvokeCallbacks(
 			run: func(t *testing.T, c *Cache, ctx context.Context) {
 				t.Helper()
 				type payload struct{ Name string }
-				err := c.WithContext(ctx).SetJSON("sj", payload{Name: "Ada"}, time.Minute)
+				err := c.SetJSON(ctx, "sj", payload{Name: "Ada"}, time.Minute)
 				if err != context.DeadlineExceeded {
 					t.Fatalf("expected deadline exceeded, got %v", err)
 				}
@@ -350,7 +350,7 @@ func TestContextCancellation_RememberJSONDoesNotDecodeOrSetAfterCanceledGet(t *t
 
 	type payload struct{ Name string }
 	called := false
-	_, err := c.WithContext(ctx).Remember("json-cancel", time.Minute, func() (payload, error) {
+	_, err := c.Remember(ctx, "json-cancel", time.Minute, func() (payload, error) {
 		called = true
 		return payload{Name: "Ada"}, nil
 	})
