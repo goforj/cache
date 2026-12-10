@@ -4,6 +4,10 @@ go 1.27.0
 
 require (
 	github.com/go-sql-driver/mysql v1.10.2
+	github.com/jackc/pgx/v5 v5.13.0
+	github.com/nats-io/nats.go v1.56.0
+	github.com/redis/go-redis/v9 v9.24.0
+	github.com/testcontainers/testcontainers-go v0.45.0
 	goforj.dev/cache v0.7.0
 	goforj.dev/cache/cachecore v0.7.0
 	goforj.dev/cache/driver/dynamocache v0.7.0
@@ -12,10 +16,6 @@ require (
 	goforj.dev/cache/driver/rediscache v0.7.0
 	goforj.dev/cache/driver/sqlcore v0.7.0
 	goforj.dev/cache/driver/sqlitecache v0.7.0
-	github.com/jackc/pgx/v5 v5.13.0
-	github.com/nats-io/nats.go v1.56.0
-	github.com/redis/go-redis/v9 v9.24.0
-	github.com/testcontainers/testcontainers-go v0.45.0
 )
 
 require (

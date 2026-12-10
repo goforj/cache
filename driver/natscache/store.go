@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"goforj.dev/cache/cachecore"
 	"github.com/nats-io/nats.go"
+	"goforj.dev/cache/cachecore"
 )
 
 const (

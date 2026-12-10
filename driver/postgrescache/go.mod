@@ -3,9 +3,9 @@ module goforj.dev/cache/driver/postgrescache
 go 1.25.0
 
 require (
+	github.com/jackc/pgx/v5 v5.13.0
 	goforj.dev/cache/cachecore v0.7.0
 	goforj.dev/cache/driver/sqlcore v0.7.0
-	github.com/jackc/pgx/v5 v5.13.0
 )
 
 require (

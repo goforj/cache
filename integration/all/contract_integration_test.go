@@ -11,6 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nats-io/nats.go"
+	goredis "github.com/redis/go-redis/v9"
+	testcontainers "github.com/testcontainers/testcontainers-go"
+	"github.com/testcontainers/testcontainers-go/wait"
 	"goforj.dev/cache"
 	"goforj.dev/cache/cachecore"
 	"goforj.dev/cache/cachetest"
@@ -21,10 +25,6 @@ import (
 	"goforj.dev/cache/driver/postgrescache"
 	"goforj.dev/cache/driver/rediscache"
 	"goforj.dev/cache/driver/sqlitecache"
-	"github.com/nats-io/nats.go"
-	goredis "github.com/redis/go-redis/v9"
-	testcontainers "github.com/testcontainers/testcontainers-go"
-	"github.com/testcontainers/testcontainers-go/wait"
 )
 
 type storeFactory struct {
