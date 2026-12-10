@@ -2,3 +2,7 @@ filippo.io/edwards25519 v1.2.0 h1:crnVqOiS4jqYleHd9vaKZ+HKtHfllngJIiOpNpoJsjo=
 filippo.io/edwards25519 v1.2.0/go.mod h1:xzAOLCNug/yB62zG1bQ8uziwrIqIuxhctzJT18Q77mc=
 github.com/go-sql-driver/mysql v1.10.2 h1:5TRvGvczDohUMOCRA5aCAXgfSZOo/oNDSFD/2RrChS0=
 github.com/go-sql-driver/mysql v1.10.2/go.mod h1:M+cqaI7+xxXGG9swrdeUIoPG3Y3KCkF0pZej+SK+nWk=
+goforj.dev/cache/cachecore v0.7.0 h1:5vmcvT9B2HTNfPh4MYnmggx6b7gHm+Xqy90VeL9cJJI=
+goforj.dev/cache/cachecore v0.7.0/go.mod h1:o/XV6YH5qZ+diy0dZS41OR7JCEAPXj8nvTEjh8vM8og=
+goforj.dev/cache/driver/sqlcore v0.7.0 h1:0CFjbUdw/38J7qE7lUcBJVX506+XzlWfqbq2NfSlETM=
+goforj.dev/cache/driver/sqlcore v0.7.0/go.mod h1:QuyUa9dT8cUMQCYzB2Q0jy+FKIE//N55gFeq6QGIISg=
