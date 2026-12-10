@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/goforj/cache/cachecore"
+	"goforj.dev/cache/cachecore"
 )
 
 // TestNewRequiresDSN verifies MySQL construction rejects an empty data source name.

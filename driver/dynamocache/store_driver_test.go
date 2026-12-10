@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
-	"github.com/goforj/cache/cachecore"
+	"goforj.dev/cache/cachecore"
 )
 
 // TestDynamoDriverMethods verifies identity, readiness, inspection capabilities, and pagination metadata.

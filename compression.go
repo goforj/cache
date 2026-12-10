@@ -1,6 +1,6 @@
 package cache
 
-import "github.com/goforj/cache/cachecore"
+import "goforj.dev/cache/cachecore"
 
 // CompressionCodec represents a value compression algorithm.
 type CompressionCodec = cachecore.CompressionCodec

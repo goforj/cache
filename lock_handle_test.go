@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/goforj/cache/cachecore"
+	"goforj.dev/cache/cachecore"
 )
 
 type blockingReleaseStore struct {

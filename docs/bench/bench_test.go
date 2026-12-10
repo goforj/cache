@@ -20,15 +20,15 @@ import (
 	containerlog "github.com/testcontainers/testcontainers-go/log"
 	"github.com/testcontainers/testcontainers-go/wait"
 
-	"github.com/goforj/cache"
-	"github.com/goforj/cache/cachecore"
-	"github.com/goforj/cache/driver/dynamocache"
-	"github.com/goforj/cache/driver/memcachedcache"
-	"github.com/goforj/cache/driver/natscache"
-	"github.com/goforj/cache/driver/rediscache"
-	"github.com/goforj/cache/driver/sqlcore"
-	"github.com/goforj/cache/driver/sqlitecache"
 	"github.com/redis/go-redis/v9"
+	"goforj.dev/cache"
+	"goforj.dev/cache/cachecore"
+	"goforj.dev/cache/driver/dynamocache"
+	"goforj.dev/cache/driver/memcachedcache"
+	"goforj.dev/cache/driver/natscache"
+	"goforj.dev/cache/driver/rediscache"
+	"goforj.dev/cache/driver/sqlcore"
+	"goforj.dev/cache/driver/sqlitecache"
 )
 
 type benchCase struct {

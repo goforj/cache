@@ -1,10 +1,10 @@
-module github.com/goforj/cache/driver/natscache
+module goforj.dev/cache/driver/natscache
 
 go 1.26.0
 
 require (
-	github.com/goforj/cache/cachecore v0.6.1
 	github.com/nats-io/nats.go v1.56.0
+	goforj.dev/cache/cachecore v0.7.0
 )
 
 require (

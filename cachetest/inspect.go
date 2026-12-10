@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/goforj/cache/cachecore"
+	"goforj.dev/cache/cachecore"
 )
 
 // RunInspectorContract runs a backend-agnostic inspector suite for stores that support cache browsing.

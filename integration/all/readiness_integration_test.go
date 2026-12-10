@@ -10,15 +10,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/goforj/cache"
-	"github.com/goforj/cache/cachecore"
-	"github.com/goforj/cache/driver/memcachedcache"
-	"github.com/goforj/cache/driver/mysqlcache"
-	"github.com/goforj/cache/driver/natscache"
-	"github.com/goforj/cache/driver/postgrescache"
-	"github.com/goforj/cache/driver/sqlitecache"
 	"github.com/nats-io/nats.go"
 	"github.com/testcontainers/testcontainers-go"
+	"goforj.dev/cache"
+	"goforj.dev/cache/cachecore"
+	"goforj.dev/cache/driver/memcachedcache"
+	"goforj.dev/cache/driver/mysqlcache"
+	"goforj.dev/cache/driver/natscache"
+	"goforj.dev/cache/driver/postgrescache"
+	"goforj.dev/cache/driver/sqlitecache"
 )
 
 // TestSQLReadiness verifies literal namespaces on every SQL engine and concurrent PostgreSQL initialization.

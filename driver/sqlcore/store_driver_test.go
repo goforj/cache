@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/goforj/cache/cachecore"
+	"goforj.dev/cache/cachecore"
 )
 
 // TestSQLDriverErrorsWhenMissingDSN verifies construction rejects an unusable SQL configuration.

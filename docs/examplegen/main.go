@@ -480,7 +480,7 @@ func writeMain(base string, fd *FuncDoc, importPath string) error {
 			imports["testing"] = true
 		}
 		if strings.Contains(ex.Code, "cachecore.") {
-			imports["github.com/goforj/cache/cachecore"] = true
+			imports["goforj.dev/cache/cachecore"] = true
 		}
 		if strings.Contains(ex.Code, "regexp.") {
 			imports["regexp"] = true

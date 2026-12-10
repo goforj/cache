@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	. "github.com/goforj/cache"
-	"github.com/goforj/cache/cachecore"
-	"github.com/goforj/cache/cachetest"
+	. "goforj.dev/cache"
+	"goforj.dev/cache/cachecore"
+	"goforj.dev/cache/cachetest"
 )
 
 type storeFactory struct {

@@ -12,7 +12,7 @@ TMP_ROOT="${COVERAGE_TMP_DIR:-/tmp/cache-coverage}"
 GOCACHE_DIR="${GOCACHE_DIR:-/tmp/go-build-cache}"
 INTEGRATION_TAGS="${INTEGRATION_TAGS:-integration}"
 INTEGRATION_MODULE_DIR="${INTEGRATION_MODULE_DIR:-integration}"
-INTEGRATION_MODULE_COVERPKG="${INTEGRATION_MODULE_COVERPKG:-github.com/goforj/cache,github.com/goforj/cache/cachecore,github.com/goforj/cache/cachetest,github.com/goforj/cache/driver/...,github.com/goforj/cache/integration/...}"
+INTEGRATION_MODULE_COVERPKG="${INTEGRATION_MODULE_COVERPKG:-goforj.dev/cache,goforj.dev/cache/cachecore,goforj.dev/cache/cachetest,goforj.dev/cache/driver/...,goforj.dev/cache/integration/...}"
 INTEGRATION_MODULE_DRIVERS="${INTEGRATION_MODULE_DRIVERS:-memory,file,null,sqlitecache}"
 
 read -r -a unit_packages <<< "${UNIT_PKGS:-./...}"

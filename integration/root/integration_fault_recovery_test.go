@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	. "github.com/goforj/cache"
-	"github.com/goforj/cache/cachecore"
+	. "goforj.dev/cache"
+	"goforj.dev/cache/cachecore"
 )
 
 // TestIntegrationBackendFaultRecovery_AllDrivers verifies enabled backends recover after a forced outage.

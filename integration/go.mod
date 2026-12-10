@@ -1,21 +1,21 @@
-module github.com/goforj/cache/integration
+module goforj.dev/cache/integration
 
 go 1.27.0
 
 require (
-	github.com/goforj/cache v0.6.1
-	github.com/goforj/cache/cachecore v0.6.1
-	github.com/goforj/cache/cachetest v0.6.1
-	github.com/goforj/cache/driver/dynamocache v0.6.1
-	github.com/goforj/cache/driver/memcachedcache v0.6.1
-	github.com/goforj/cache/driver/mysqlcache v0.6.1
-	github.com/goforj/cache/driver/natscache v0.6.1
-	github.com/goforj/cache/driver/postgrescache v0.6.1
-	github.com/goforj/cache/driver/rediscache v0.6.1
-	github.com/goforj/cache/driver/sqlitecache v0.6.1
 	github.com/nats-io/nats.go v1.56.0
 	github.com/redis/go-redis/v9 v9.24.0
 	github.com/testcontainers/testcontainers-go v0.45.0
+	goforj.dev/cache v0.7.0
+	goforj.dev/cache/cachecore v0.7.0
+	goforj.dev/cache/cachetest v0.7.0
+	goforj.dev/cache/driver/dynamocache v0.7.0
+	goforj.dev/cache/driver/memcachedcache v0.7.0
+	goforj.dev/cache/driver/mysqlcache v0.7.0
+	goforj.dev/cache/driver/natscache v0.7.0
+	goforj.dev/cache/driver/postgrescache v0.7.0
+	goforj.dev/cache/driver/rediscache v0.7.0
+	goforj.dev/cache/driver/sqlitecache v0.7.0
 )
 
 require (
@@ -56,7 +56,6 @@ require (
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/go-ole/go-ole v1.3.0 // indirect
 	github.com/go-sql-driver/mysql v1.10.2 // indirect
-	github.com/goforj/cache/driver/sqlcore v0.6.1 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
@@ -97,6 +96,7 @@ require (
 	go.opentelemetry.io/otel/trace v1.47.0 // indirect
 	go.uber.org/atomic v1.12.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
+	goforj.dev/cache/driver/sqlcore v0.7.0 // indirect
 	golang.org/x/crypto v0.58.0 // indirect
 	golang.org/x/sync v0.24.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
@@ -107,24 +107,24 @@ require (
 	modernc.org/sqlite v1.63.0 // indirect
 )
 
-replace github.com/goforj/cache => ./..
+replace goforj.dev/cache => ./..
 
-replace github.com/goforj/cache/cachecore => ../cachecore
+replace goforj.dev/cache/cachecore => ../cachecore
 
-replace github.com/goforj/cache/cachetest => ../cachetest
+replace goforj.dev/cache/cachetest => ../cachetest
 
-replace github.com/goforj/cache/driver/rediscache => ../driver/rediscache
+replace goforj.dev/cache/driver/rediscache => ../driver/rediscache
 
-replace github.com/goforj/cache/driver/memcachedcache => ../driver/memcachedcache
+replace goforj.dev/cache/driver/memcachedcache => ../driver/memcachedcache
 
-replace github.com/goforj/cache/driver/mysqlcache => ../driver/mysqlcache
+replace goforj.dev/cache/driver/mysqlcache => ../driver/mysqlcache
 
-replace github.com/goforj/cache/driver/natscache => ../driver/natscache
+replace goforj.dev/cache/driver/natscache => ../driver/natscache
 
-replace github.com/goforj/cache/driver/postgrescache => ../driver/postgrescache
+replace goforj.dev/cache/driver/postgrescache => ../driver/postgrescache
 
-replace github.com/goforj/cache/driver/sqlcore => ../driver/sqlcore
+replace goforj.dev/cache/driver/sqlcore => ../driver/sqlcore
 
-replace github.com/goforj/cache/driver/sqlitecache => ../driver/sqlitecache
+replace goforj.dev/cache/driver/sqlitecache => ../driver/sqlitecache
 
-replace github.com/goforj/cache/driver/dynamocache => ../driver/dynamocache
+replace goforj.dev/cache/driver/dynamocache => ../driver/dynamocache

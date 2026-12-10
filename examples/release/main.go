@@ -5,7 +5,7 @@ package main
 
 import (
 	"context"
-	"github.com/goforj/cache"
+	"goforj.dev/cache"
 	"time"
 )
 

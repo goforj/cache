@@ -1,3 +1,3 @@
-module github.com/goforj/cache/cachecore
+module goforj.dev/cache/cachecore
 
 go 1.24.4

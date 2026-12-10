@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/goforj/cache/cachecore"
-	"github.com/goforj/cache/cachetest"
+	"goforj.dev/cache/cachecore"
+	"goforj.dev/cache/cachetest"
 )
 
 // TestSQLiteStoreContract applies the reusable store contract to an in-memory SQLite database.

@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"github.com/goforj/cache/cachefake"
+	"goforj.dev/cache/cachefake"
 )
 
 // main keeps this generated example executable so API drift fails during compilation.

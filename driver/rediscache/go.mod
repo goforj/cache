@@ -1,11 +1,11 @@
-module github.com/goforj/cache/driver/rediscache
+module goforj.dev/cache/driver/rediscache
 
 go 1.24.4
 
 require (
-	github.com/goforj/cache/cachecore v0.6.1
-	github.com/goforj/cache/cachetest v0.6.1
 	github.com/redis/go-redis/v9 v9.22.0
+	goforj.dev/cache/cachecore v0.7.0
+	goforj.dev/cache/cachetest v0.7.0
 )
 
 require (

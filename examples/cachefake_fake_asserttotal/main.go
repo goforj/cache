@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"github.com/goforj/cache/cachefake"
+	"goforj.dev/cache/cachefake"
 	"testing"
 )
 

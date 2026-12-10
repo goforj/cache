@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/goforj/cache/cachecore"
 	"github.com/nats-io/nats.go"
+	"goforj.dev/cache/cachecore"
 )
 
 type lockKeyValue struct {

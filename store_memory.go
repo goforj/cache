@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/goforj/cache/cachecore"
 	gocache "github.com/patrickmn/go-cache"
+	"goforj.dev/cache/cachecore"
 )
 
 type memoryStore struct {

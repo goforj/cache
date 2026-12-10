@@ -1,11 +1,11 @@
-module github.com/goforj/cache/driver/sqlitecache
+module goforj.dev/cache/driver/sqlitecache
 
 go 1.25.0
 
 require (
-	github.com/goforj/cache/cachecore v0.6.1
-	github.com/goforj/cache/cachetest v0.6.1
-	github.com/goforj/cache/driver/sqlcore v0.6.1
+	goforj.dev/cache/cachecore v0.7.0
+	goforj.dev/cache/cachetest v0.7.0
+	goforj.dev/cache/driver/sqlcore v0.7.0
 	modernc.org/sqlite v1.59.0
 )
 

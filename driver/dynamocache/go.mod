@@ -1,4 +1,4 @@
-module github.com/goforj/cache/driver/dynamocache
+module goforj.dev/cache/driver/dynamocache
 
 go 1.24.4
 
@@ -7,7 +7,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/config v1.33.21
 	github.com/aws/aws-sdk-go-v2/credentials v1.21.3
 	github.com/aws/aws-sdk-go-v2/service/dynamodb v1.74.1
-	github.com/goforj/cache/cachecore v0.6.1
+	goforj.dev/cache/cachecore v0.7.0
 )
 
 require (

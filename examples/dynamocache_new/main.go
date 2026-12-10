@@ -3,8 +3,8 @@ package main
 import (
 	"context"
 	"fmt"
-	"github.com/goforj/cache/cachecore"
-	"github.com/goforj/cache/driver/dynamocache"
+	"goforj.dev/cache/cachecore"
+	"goforj.dev/cache/driver/dynamocache"
 	"time"
 )
 

@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/goforj/cache/cachecore"
-	"github.com/goforj/cache/driver/postgrescache"
+	"goforj.dev/cache/cachecore"
+	"goforj.dev/cache/driver/postgrescache"
 )
 
 // main keeps this generated example executable so API drift fails during compilation.

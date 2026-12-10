@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/goforj/cache/cachecore"
+	"goforj.dev/cache/cachecore"
 )
 
 // Cache provides an ergonomic cache API on top of Store.

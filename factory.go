@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/goforj/cache/cachecore"
+	"goforj.dev/cache/cachecore"
 )
 
 // newStoreForDriver keeps root-backed construction and shared shaping in one fail-closed path.
@@ -19,15 +19,15 @@ func newStoreForDriver(ctx context.Context, driver cachecore.Driver, cfg StoreCo
 	case cachecore.DriverMemory:
 		store = newMemoryStore(cfg.DefaultTTL, cfg.MemoryCleanupInterval)
 	case cachecore.DriverMemcached:
-		return &errorStore{driver: cachecore.DriverMemcached, err: errors.New("root memcached driver removed; use github.com/goforj/cache/driver/memcachedcache")}
+		return &errorStore{driver: cachecore.DriverMemcached, err: errors.New("root memcached driver removed; use goforj.dev/cache/driver/memcachedcache")}
 	case cachecore.DriverDynamo:
-		return &errorStore{driver: cachecore.DriverDynamo, err: errors.New("root dynamo driver removed; use github.com/goforj/cache/driver/dynamocache")}
+		return &errorStore{driver: cachecore.DriverDynamo, err: errors.New("root dynamo driver removed; use goforj.dev/cache/driver/dynamocache")}
 	case cachecore.DriverSQL:
-		return &errorStore{driver: cachecore.DriverSQL, err: errors.New("root sql driver removed; use github.com/goforj/cache/driver/sqlitecache, /driver/postgrescache, or /driver/mysqlcache")}
+		return &errorStore{driver: cachecore.DriverSQL, err: errors.New("root sql driver removed; use goforj.dev/cache/driver/sqlitecache, /driver/postgrescache, or /driver/mysqlcache")}
 	case cachecore.DriverRedis:
-		return &errorStore{driver: cachecore.DriverRedis, err: errors.New("root redis driver removed; use github.com/goforj/cache/driver/rediscache")}
+		return &errorStore{driver: cachecore.DriverRedis, err: errors.New("root redis driver removed; use goforj.dev/cache/driver/rediscache")}
 	case cachecore.DriverNATS:
-		return &errorStore{driver: cachecore.DriverNATS, err: errors.New("root nats driver removed; use github.com/goforj/cache/driver/natscache")}
+		return &errorStore{driver: cachecore.DriverNATS, err: errors.New("root nats driver removed; use goforj.dev/cache/driver/natscache")}
 	default:
 		return &errorStore{driver: driver, err: errors.New("unknown driver; use explicit root constructor or driver module")}
 	}

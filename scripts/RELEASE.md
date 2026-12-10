@@ -27,7 +27,7 @@ Before the new tags exist, the public module proxy cannot resolve the planned
 version. Validate the staged source with temporary modfiles instead:
 
 ```bash
-scripts/check-module-manifest.sh v0.4.0
+scripts/check-module-manifest.sh v0.7.0
 CACHE_LOCAL_SIBLINGS=1 scripts/check-quality.sh
 git diff --check
 ```
@@ -46,14 +46,14 @@ tag is available.
 1. Review the complete tag plan:
 
    ```bash
-   scripts/tag-all-modules.sh v0.4.0 --dry-run
+   scripts/tag-all-modules.sh v0.7.0 --dry-run
    ```
 
 2. Publish layer 1:
 
    ```bash
-   scripts/tag-all-modules.sh v0.4.0 --only cachecore --push
-   GOWORK=off go mod download github.com/goforj/cache/cachecore@v0.4.0
+   scripts/tag-all-modules.sh v0.7.0 --only cachecore --push
+   GOWORK=off go mod download goforj.dev/cache/cachecore@v0.7.0
    ```
 
 3. Once `cachecore` resolves publicly, write its checksums into layer 2,
@@ -73,10 +73,10 @@ tag is available.
      GOWORK=off go test ./...
    )
    git add cachetest/go.mod cachetest/go.sum driver/sqlcore/go.mod driver/sqlcore/go.sum
-   git commit -m "chore(release): stage cache v0.4.0 layer 2"
-   scripts/tag-all-modules.sh v0.4.0 --only cachetest --only driver/sqlcore --push
-   GOWORK=off go mod download github.com/goforj/cache/cachetest@v0.4.0
-   GOWORK=off go mod download github.com/goforj/cache/driver/sqlcore@v0.4.0
+   git commit -m "chore(release): stage cache v0.7.0 layer 2"
+   scripts/tag-all-modules.sh v0.7.0 --only cachetest --only driver/sqlcore --push
+   GOWORK=off go mod download goforj.dev/cache/cachetest@v0.7.0
+   GOWORK=off go mod download goforj.dev/cache/driver/sqlcore@v0.7.0
    ```
 
    The two layer-2 tags are sent with one atomic push. If either tag is
@@ -108,8 +108,8 @@ tag is available.
      driver/postgrescache/go.mod driver/postgrescache/go.sum \
      driver/rediscache/go.mod driver/rediscache/go.sum \
      driver/sqlitecache/go.mod driver/sqlitecache/go.sum
-   git commit -m "chore(release): stage cache v0.4.0 layer 3"
-   scripts/tag-all-modules.sh v0.4.0 --skip-existing --push
+   git commit -m "chore(release): stage cache v0.7.0 layer 3"
+   scripts/tag-all-modules.sh v0.7.0 --skip-existing --push
    ```
 
    The remaining layer-3 tags are also sent atomically.
@@ -123,7 +123,7 @@ tag is available.
    ```bash
    git tag --list | rg '(^|/)v0[.]4[.]0$'
    scripts/check-quality.sh
-   scripts/check-published-release.sh v0.4.0
+   scripts/check-published-release.sh v0.7.0
    ```
 
    `check-published-release.sh` is intentionally post-tag and networked. It

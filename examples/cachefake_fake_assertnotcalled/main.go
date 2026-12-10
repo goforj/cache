@@ -1,7 +1,7 @@
 package main
 
 import (
-	"github.com/goforj/cache/cachefake"
+	"goforj.dev/cache/cachefake"
 	"testing"
 )
 

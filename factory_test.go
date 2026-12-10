@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/goforj/cache/cachecore"
+	"goforj.dev/cache/cachecore"
 )
 
 // TestNewMemoryStoreWithConfig verifies the memory factory applies store configuration.

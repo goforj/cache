@@ -6,7 +6,7 @@ import (
 	"log"
 	"time"
 
-	"github.com/goforj/cache"
+	"goforj.dev/cache"
 )
 
 // main shows direct cache operations for a piece of product inventory.

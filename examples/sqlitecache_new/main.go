@@ -2,8 +2,8 @@ package main
 
 import (
 	"fmt"
-	"github.com/goforj/cache/cachecore"
-	"github.com/goforj/cache/driver/sqlitecache"
+	"goforj.dev/cache/cachecore"
+	"goforj.dev/cache/driver/sqlitecache"
 	"time"
 )
 

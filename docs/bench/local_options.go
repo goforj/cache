@@ -1,7 +1,7 @@
 package bench
 
 import (
-	"github.com/goforj/cache/cachecore"
+	"goforj.dev/cache/cachecore"
 )
 
 type benchConfig struct {

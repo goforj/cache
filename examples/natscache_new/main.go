@@ -2,8 +2,8 @@ package main
 
 import (
 	"fmt"
-	"github.com/goforj/cache/cachecore"
-	"github.com/goforj/cache/driver/natscache"
+	"goforj.dev/cache/cachecore"
+	"goforj.dev/cache/driver/natscache"
 	"time"
 )
 

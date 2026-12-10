@@ -6,7 +6,7 @@ package main
 import (
 	"context"
 	"fmt"
-	"github.com/goforj/cache"
+	"goforj.dev/cache"
 )
 
 // main keeps this generated example executable so API drift fails during compilation.

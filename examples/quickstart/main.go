@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/goforj/cache"
+	"goforj.dev/cache"
 )
 
 // main loads and caches a price in cents.

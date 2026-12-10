@@ -1,9 +1,9 @@
 package postgrescache
 
 import (
-	"github.com/goforj/cache/cachecore"
-	"github.com/goforj/cache/driver/sqlcore"
 	_ "github.com/jackc/pgx/v5/stdlib"
+	"goforj.dev/cache/cachecore"
+	"goforj.dev/cache/driver/sqlcore"
 )
 
 // Config configures a postgres-backed cache store.

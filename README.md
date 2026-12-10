@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-    <a href="https://pkg.go.dev/github.com/goforj/cache"><img src="https://pkg.go.dev/badge/github.com/goforj/cache.svg" alt="Go Reference"></a>
+    <a href="https://pkg.go.dev/goforj.dev/cache"><img src="https://pkg.go.dev/badge/goforj.dev/cache.svg" alt="Go Reference"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
     <a href="https://golang.org"><img src="https://img.shields.io/badge/go-1.27+-blue?logo=go" alt="Go version"></a>
     <!-- goforj:release-badges:start -->
@@ -36,7 +36,7 @@
 <a id="installation"></a>
 
 ```sh
-go get github.com/goforj/cache
+go get goforj.dev/cache
 ```
 
 <!-- quick-start:embed:start -->
@@ -51,7 +51,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/goforj/cache"
+	"goforj.dev/cache"
 )
 
 // main loads and caches a price in cents.
@@ -89,7 +89,7 @@ import (
 	"log"
 	"time"
 
-	"github.com/goforj/cache"
+	"goforj.dev/cache"
 )
 
 // main shows direct cache operations for a piece of product inventory.
@@ -146,13 +146,13 @@ Memory, file, and null are included in the root module. Install only the additio
 | <a href="#driver-config-mysqlcache"><img src="https://img.shields.io/badge/mysql-4479A1?logo=mysql&logoColor=white" alt="MySQL"></a> | Shared SQL cache backed by MySQL. Requires access to a cache table. |
 
 ```sh
-go get github.com/goforj/cache/driver/rediscache
-go get github.com/goforj/cache/driver/memcachedcache
-go get github.com/goforj/cache/driver/natscache
-go get github.com/goforj/cache/driver/dynamocache
-go get github.com/goforj/cache/driver/sqlitecache
-go get github.com/goforj/cache/driver/postgrescache
-go get github.com/goforj/cache/driver/mysqlcache
+go get goforj.dev/cache/driver/rediscache
+go get goforj.dev/cache/driver/memcachedcache
+go get goforj.dev/cache/driver/natscache
+go get goforj.dev/cache/driver/dynamocache
+go get goforj.dev/cache/driver/sqlitecache
+go get goforj.dev/cache/driver/postgrescache
+go get goforj.dev/cache/driver/mysqlcache
 ```
 
 <a id="driver-constructor-quick-examples"></a>

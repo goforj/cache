@@ -2,7 +2,7 @@
 
 package cache
 
-import "github.com/goforj/cache/cachecore"
+import "goforj.dev/cache/cachecore"
 
 // IntegrationWrapShapingStore exposes the shaping wrapper to integration-module tests
 // without making it part of the normal root package API surface.
