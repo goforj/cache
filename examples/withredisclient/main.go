@@ -5,8 +5,8 @@ package main
 
 import (
 	"fmt"
-	"github.com/goforj/cache/driver/rediscache"
 	"github.com/redis/go-redis/v9"
+	"goforj.dev/cache/driver/rediscache"
 )
 
 // main keeps this generated example executable so API drift fails during compilation.

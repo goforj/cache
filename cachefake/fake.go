@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/goforj/cache"
-	"github.com/goforj/cache/cachecore"
+	"goforj.dev/cache"
+	"goforj.dev/cache/cachecore"
 )
 
 // Op identifies a cache operation for assertions.

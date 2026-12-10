@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/goforj/cache/cachecore"
+	"goforj.dev/cache/cachecore"
 )
 
 // waitStore controls the sequence observed by waitForMiss.

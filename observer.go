@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/goforj/cache/cachecore"
+	"goforj.dev/cache/cachecore"
 )
 
 // CacheOpEvent describes one completed cache operation for observability hooks.

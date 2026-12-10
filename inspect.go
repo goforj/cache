@@ -3,7 +3,7 @@ package cache
 import (
 	"context"
 
-	"github.com/goforj/cache/cachecore"
+	"goforj.dev/cache/cachecore"
 )
 
 // ErrInspectorUnsupported reports that a Store cannot browse cache metadata.

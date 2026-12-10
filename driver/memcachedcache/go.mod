@@ -1,5 +1,5 @@
-module github.com/goforj/cache/driver/memcachedcache
+module goforj.dev/cache/driver/memcachedcache
 
 go 1.24.4
 
-require github.com/goforj/cache/cachecore v0.6.1
+require goforj.dev/cache/cachecore v0.7.0

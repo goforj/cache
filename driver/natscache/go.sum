@@ -1,5 +1,3 @@
-github.com/goforj/cache/cachecore v0.6.1 h1:NxFf0Quf/Q66z+5IC0hNCPkiFF6zCsiI8tH8KeCVonw=
-github.com/goforj/cache/cachecore v0.6.1/go.mod h1:/f1P+eik1Q59SQsJdOc+PDtJqNMmHu8+WVMQycKlm1M=
 github.com/klauspost/compress v1.20.3 h1:zWNoFqq/lSuYQRim3dUXlXeA0IqwuZGicdG5ZTfY5j4=
 github.com/klauspost/compress v1.20.3/go.mod h1:LUdAzn7YLVvxLpc7y3V1m40wESHTgc1422pwwBSKYuI=
 github.com/nats-io/nats.go v1.56.0 h1:z1p2yNGsIEoz1j6QhRMmZi4WEiaPBXBeg6qMIM27wzY=

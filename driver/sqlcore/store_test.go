@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/goforj/cache/cachecore"
+	"goforj.dev/cache/cachecore"
 )
 
 // TestNewRejectsInvalidShapingBeforeDatabaseSetup verifies configuration errors take precedence over connection setup.

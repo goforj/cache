@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/goforj/cache/cachecore"
+	"goforj.dev/cache/cachecore"
 )
 
 // TestStoreReadinessMethods verifies local stores and diagnostic stores expose readiness consistently.

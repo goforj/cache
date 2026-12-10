@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/goforj/cache/cachecore"
+	"goforj.dev/cache/cachecore"
 )
 
 // errorStore is returned when a driver fails to initialize; it preserves the driver

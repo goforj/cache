@@ -36,7 +36,7 @@ create_local_modfile() {
   temp_sum="${temp_mod%.mod}.sum"
   cp "$module_dir/go.mod" "$temp_mod"
   if [[ -f "$module_dir/go.sum" ]]; then
-    awk '$1 !~ /^github[.]com\/goforj\/cache(\/|$)/ { print }' "$module_dir/go.sum" > "$temp_sum"
+    awk '$1 !~ /^goforj[.]dev\/cache(\/|$)/ { print }' "$module_dir/go.sum" > "$temp_sum"
   fi
 
   while read -r classification sibling_dir _; do

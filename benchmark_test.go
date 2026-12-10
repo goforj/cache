@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/goforj/cache/cachecore"
+	"goforj.dev/cache/cachecore"
 )
 
 // benchmarkPayload keeps typed helper measurements representative of small application values.

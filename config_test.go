@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/goforj/cache/cachecore"
+	"goforj.dev/cache/cachecore"
 )
 
 // TestStoreConfigWithDefaults verifies omitted settings receive the documented defaults.

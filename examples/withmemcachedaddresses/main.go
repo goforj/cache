@@ -5,7 +5,7 @@ package main
 
 import (
 	"fmt"
-	"github.com/goforj/cache/driver/memcachedcache"
+	"goforj.dev/cache/driver/memcachedcache"
 )
 
 // main keeps this generated example executable so API drift fails during compilation.

@@ -1,6 +1,6 @@
 package cache
 
-import "github.com/goforj/cache/cachecore"
+import "goforj.dev/cache/cachecore"
 
 import (
 	"context"

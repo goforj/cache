@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/goforj/cache/cachecore"
+	"goforj.dev/cache/cachecore"
 	"github.com/redis/go-redis/v9"
 )
 

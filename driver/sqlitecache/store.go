@@ -1,8 +1,8 @@
 package sqlitecache
 
 import (
-	"github.com/goforj/cache/cachecore"
-	"github.com/goforj/cache/driver/sqlcore"
+	"goforj.dev/cache/cachecore"
+	"goforj.dev/cache/driver/sqlcore"
 	_ "modernc.org/sqlite"
 )
 

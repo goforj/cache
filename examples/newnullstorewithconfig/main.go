@@ -3,8 +3,8 @@ package main
 import (
 	"context"
 	"fmt"
-	"github.com/goforj/cache"
-	"github.com/goforj/cache/cachecore"
+	"goforj.dev/cache"
+	"goforj.dev/cache/cachecore"
 )
 
 // main keeps this generated example executable so API drift fails during compilation.

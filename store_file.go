@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/goforj/cache/cachecore"
+	"goforj.dev/cache/cachecore"
 )
 
 var (

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/goforj/cache/cachecore"
+	"goforj.dev/cache/cachecore"
 )
 
 // TestMemoStorePropagatesErrors verifies memoization never converts backend failures into hits or misses.

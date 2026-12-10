@@ -3,8 +3,8 @@
 // Example:
 //
 //	import (
-//		"github.com/goforj/cache"
-//		"github.com/goforj/cache/driver/rediscache"
+//		"goforj.dev/cache"
+//		"goforj.dev/cache/driver/rediscache"
 //	)
 //
 //	store := rediscache.New(rediscache.Config{

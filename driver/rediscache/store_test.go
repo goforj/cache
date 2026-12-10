@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/goforj/cache/cachecore"
-	"github.com/goforj/cache/cachetest"
+	"goforj.dev/cache/cachecore"
+	"goforj.dev/cache/cachetest"
 )
 
 // TestNewNilClientErrors verifies construction fails fast when no Redis client is supplied.

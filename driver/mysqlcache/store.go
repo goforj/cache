@@ -2,8 +2,8 @@ package mysqlcache
 
 import (
 	_ "github.com/go-sql-driver/mysql"
-	"github.com/goforj/cache/cachecore"
-	"github.com/goforj/cache/driver/sqlcore"
+	"goforj.dev/cache/cachecore"
+	"goforj.dev/cache/driver/sqlcore"
 )
 
 // Config configures a mysql-backed cache store.

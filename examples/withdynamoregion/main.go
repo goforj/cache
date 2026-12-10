@@ -6,7 +6,7 @@ package main
 import (
 	"context"
 	"fmt"
-	"github.com/goforj/cache/driver/dynamocache"
+	"goforj.dev/cache/driver/dynamocache"
 )
 
 // main keeps this generated example executable so API drift fails during compilation.

@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/goforj/cache"
-	"github.com/goforj/cache/cachetest"
+	"goforj.dev/cache"
+	"goforj.dev/cache/cachetest"
 )
 
 // TestCachetestRunStoreContract_MemoryStore applies the reusable store contract to the memory driver.

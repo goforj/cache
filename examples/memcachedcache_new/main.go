@@ -2,8 +2,8 @@ package main
 
 import (
 	"fmt"
-	"github.com/goforj/cache/cachecore"
-	"github.com/goforj/cache/driver/memcachedcache"
+	"goforj.dev/cache/cachecore"
+	"goforj.dev/cache/driver/memcachedcache"
 	"time"
 )
 
