@@ -8,10 +8,10 @@
 //	store, err := sqlcore.New(sqlcore.Config{
 //		DriverName: "pgx",
 //		DSN:        "postgres://user:pass@localhost:5432/app?sslmode=disable",
-//		Table:      "cache_entries",
-//		Prefix:     "app",
 //	})
 //	if err != nil {
-//		panic(err)
+//		fmt.Fprintln(os.Stderr, err)
+//		return
 //	}
+//	fmt.Println(store.Driver()) // sql
 package sqlcore

@@ -56,16 +56,12 @@ var sqlIdentPartRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 // Example: advanced shared SQL core config
 //
 //	store, err := sqlcore.New(sqlcore.Config{
-//		BaseConfig: cachecore.BaseConfig{
-//			DefaultTTL: 5 * time.Minute,
-//			Prefix:     "app",
-//		},
 //		DriverName: "sqlite",
 //		DSN:        "file::memory:?cache=shared",
-//		Table:      "cache_entries",
 //	})
 //	if err != nil {
-//		panic(err)
+//		fmt.Fprintln(os.Stderr, err)
+//		return
 //	}
 //	fmt.Println(store.Driver()) // sql
 func New(cfg Config) (cachecore.Store, error) {

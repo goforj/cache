@@ -6,6 +6,8 @@ package main
 import (
 	"context"
 	"fmt"
+	"os"
+
 	"goforj.dev/cache/driver/dynamocache"
 )
 
@@ -15,7 +17,8 @@ func main() {
 	ctx := context.Background()
 	store, err := dynamocache.New(ctx, dynamocache.Config{Endpoint: "http://localhost:8000"})
 	if err != nil {
-		panic(err)
+		fmt.Fprintln(os.Stderr, err)
+		return
 	}
 	fmt.Println(store.Driver()) // dynamodb
 }

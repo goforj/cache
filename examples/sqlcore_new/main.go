@@ -2,10 +2,9 @@ package main
 
 import (
 	"fmt"
-	"goforj.dev/cache/cachecore"
 	"goforj.dev/cache/driver/sqlcore"
 	_ "modernc.org/sqlite"
-	"time"
+	"os"
 )
 
 // main keeps this generated example executable so API drift fails during compilation.
@@ -22,16 +21,12 @@ func main() {
 
 	// Example: advanced shared SQL core config
 	store, err := sqlcore.New(sqlcore.Config{
-		BaseConfig: cachecore.BaseConfig{
-			DefaultTTL: 5 * time.Minute,
-			Prefix:     "app",
-		},
 		DriverName: "sqlite",
 		DSN:        "file::memory:?cache=shared",
-		Table:      "cache_entries",
 	})
 	if err != nil {
-		panic(err)
+		fmt.Fprintln(os.Stderr, err)
+		return
 	}
 	fmt.Println(store.Driver()) // sql
 }

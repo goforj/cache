@@ -5,6 +5,8 @@ package main
 
 import (
 	"fmt"
+	"os"
+
 	"goforj.dev/cache/cachecore"
 	"goforj.dev/cache/driver/sqlitecache"
 )
@@ -15,10 +17,10 @@ func main() {
 	store, err := sqlitecache.New(sqlitecache.Config{
 		BaseConfig: cachecore.BaseConfig{Prefix: "svc"},
 		DSN:        "file::memory:?cache=shared",
-		Table:      "cache_entries",
 	})
 	if err != nil {
-		panic(err)
+		fmt.Fprintln(os.Stderr, err)
+		return
 	}
 	fmt.Println(store.Driver()) // sql
 }

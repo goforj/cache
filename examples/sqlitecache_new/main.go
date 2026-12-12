@@ -2,9 +2,8 @@ package main
 
 import (
 	"fmt"
-	"goforj.dev/cache/cachecore"
 	"goforj.dev/cache/driver/sqlitecache"
-	"time"
+	"os"
 )
 
 // main keeps this generated example executable so API drift fails during compilation.
@@ -19,15 +18,11 @@ func main() {
 
 	// Example: sqlite via explicit driver config
 	store, err := sqlitecache.New(sqlitecache.Config{
-		BaseConfig: cachecore.BaseConfig{
-			DefaultTTL: 5 * time.Minute,
-			Prefix:     "app",
-		},
-		DSN:   "file::memory:?cache=shared",
-		Table: "cache_entries",
+		DSN: "file::memory:?cache=shared",
 	})
 	if err != nil {
-		panic(err)
+		fmt.Fprintln(os.Stderr, err)
+		return
 	}
 	fmt.Println(store.Driver()) // sql
 }

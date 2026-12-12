@@ -24,15 +24,11 @@ type Config struct {
 // Example: sqlite via explicit driver config
 //
 //	store, err := sqlitecache.New(sqlitecache.Config{
-//		BaseConfig: cachecore.BaseConfig{
-//			DefaultTTL: 5 * time.Minute,
-//			Prefix:     "app",
-//		},
-//		DSN:   "file::memory:?cache=shared",
-//		Table: "cache_entries",
+//		DSN: "file::memory:?cache=shared",
 //	})
 //	if err != nil {
-//		panic(err)
+//		fmt.Fprintln(os.Stderr, err)
+//		return
 //	}
 //	fmt.Println(store.Driver()) // sql
 func New(cfg Config) (cachecore.Store, error) {

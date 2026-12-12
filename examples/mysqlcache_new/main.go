@@ -2,9 +2,8 @@ package main
 
 import (
 	"fmt"
-	"goforj.dev/cache/cachecore"
 	"goforj.dev/cache/driver/mysqlcache"
-	"time"
+	"os"
 )
 
 // main keeps this generated example executable so API drift fails during compilation.
@@ -19,15 +18,11 @@ func main() {
 
 	// Example: mysql via explicit driver config
 	store, err := mysqlcache.New(mysqlcache.Config{
-		BaseConfig: cachecore.BaseConfig{
-			DefaultTTL: 5 * time.Minute,
-			Prefix:     "app",
-		},
-		DSN:   "user:pass@tcp(127.0.0.1:3306)/app?parseTime=true",
-		Table: "cache_entries",
+		DSN: "user:pass@tcp(127.0.0.1:3306)/app?parseTime=true",
 	})
 	if err != nil {
-		panic(err)
+		fmt.Fprintln(os.Stderr, err)
+		return
 	}
 	fmt.Println(store.Driver()) // sql
 }

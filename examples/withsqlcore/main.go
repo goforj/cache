@@ -5,9 +5,8 @@ package main
 
 import (
 	"fmt"
-	"time"
+	"os"
 
-	"goforj.dev/cache/cachecore"
 	"goforj.dev/cache/driver/sqlcore"
 	_ "modernc.org/sqlite"
 )
@@ -16,16 +15,12 @@ import (
 func main() {
 	// Example: advanced shared SQL core config (sqlite shown).
 	store, err := sqlcore.New(sqlcore.Config{
-		BaseConfig: cachecore.BaseConfig{
-			DefaultTTL: 5 * time.Minute,
-			Prefix:     "app",
-		},
 		DriverName: "sqlite",
 		DSN:        "file::memory:?cache=shared",
-		Table:      "cache_entries",
 	})
 	if err != nil {
-		panic(err)
+		fmt.Fprintln(os.Stderr, err)
+		return
 	}
 	fmt.Println(store.Driver()) // sql
 }

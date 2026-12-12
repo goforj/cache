@@ -3,9 +3,8 @@ package main
 import (
 	"context"
 	"fmt"
-	"goforj.dev/cache/cachecore"
 	"goforj.dev/cache/driver/dynamocache"
-	"time"
+	"os"
 )
 
 // main keeps this generated example executable so API drift fails during compilation.
@@ -20,18 +19,14 @@ func main() {
 	// - Client: auto-created when nil (uses Region and optional Endpoint)
 	// - Endpoint: empty by default (normal AWS endpoint resolution)
 
-	// Example: custom dynamo table via explicit driver config
+	// Example: use a custom DynamoDB table
 	ctx := context.Background()
 	store, err := dynamocache.New(ctx, dynamocache.Config{
-		BaseConfig: cachecore.BaseConfig{
-			DefaultTTL: 5 * time.Minute,
-			Prefix:     "app",
-		},
-		Region: "us-east-1",
-		Table:  "cache_entries",
+		Table: "sessions",
 	})
 	if err != nil {
-		panic(err)
+		fmt.Fprintln(os.Stderr, err)
+		return
 	}
-	fmt.Println(store.Driver()) // dynamo
+	fmt.Println(store.Driver()) // dynamodb
 }
