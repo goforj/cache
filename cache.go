@@ -155,7 +155,7 @@ func NewCacheWithTTL(store cachecore.Store, defaultTTL time.Duration) *Cache {
 // Example: attach observer
 //
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	c = c.WithObserver(cache.ObserverFunc(func(ctx context.Context, event cache.CacheOpEvent) {
 //		// See docs/production-guide.md for a real metrics recipe.
 //		fmt.Println(event.Operation, event.Driver, event.Hit, event.Err == nil)
@@ -174,8 +174,7 @@ func (c *Cache) WithObserver(o Observer) *Cache {
 //
 // Example: access store
 //
-//	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	fmt.Println(c.Store().Driver()) // memory
 func (c *Cache) Store() cachecore.Store {
 	return c.store
@@ -201,7 +200,7 @@ func operationContext(ctx context.Context) context.Context {
 // Example: readiness probe
 //
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	fmt.Println(c.Ready(ctx) == nil) // true
 func (c *Cache) Ready(ctx context.Context) error {
 	return c.store.Ready(operationContext(ctx))
@@ -213,8 +212,7 @@ func (c *Cache) Ready(ctx context.Context) error {
 // Example: get bytes
 //
 //	ctx := context.Background()
-//	s := cache.NewMemoryStore(ctx)
-//	c := cache.NewCache(s)
+//	c := cache.NewMemory()
 //	_ = c.SetBytes(ctx, "user:42", []byte("Ada"), 0)
 //	value, ok, _ := c.GetBytes(ctx, "user:42")
 //	fmt.Println(ok, string(value)) // true Ada
@@ -237,7 +235,7 @@ func (c *Cache) getBytes(ctx context.Context, key string) ([]byte, bool, error) 
 // Example: batch get keys
 //
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	_ = c.SetBytes(ctx, "a", []byte("1"), time.Minute)
 //	_ = c.SetBytes(ctx, "b", []byte("2"), time.Minute)
 //	values, err := c.BatchGetBytes(ctx, "a", "b", "missing")
@@ -267,7 +265,7 @@ func (c *Cache) batchGetBytes(ctx context.Context, keys ...string) (map[string][
 // Example: get string
 //
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	_ = c.SetString(ctx, "user:42:name", "Ada", 0)
 //	name, ok, _ := c.GetString(ctx, "user:42:name")
 //	fmt.Println(ok, name) // true Ada
@@ -295,7 +293,7 @@ func (c *Cache) getString(ctx context.Context, key string) (string, bool, error)
 //
 //	type Profile struct { Name string `json:"name"` }
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	_ = c.SetJSON(ctx, "profile:42", Profile{Name: "Ada"}, time.Minute)
 //	profile, ok, err := c.GetJSON[Profile](ctx, "profile:42")
 //	fmt.Println(err == nil, ok, profile.Name) // true true Ada
@@ -335,7 +333,7 @@ func getJSON[T any](ctx context.Context, cache *Cache, key string) (T, bool, err
 //
 //	type Profile struct { Name string `json:"name"` }
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	_ = c.Set(ctx, "profile:42", Profile{Name: "Ada"}, time.Minute)
 //	_ = c.Set(ctx, "settings:mode", "dark", time.Minute)
 //	profile, ok, err := c.Get[Profile](ctx, "profile:42")
@@ -372,7 +370,7 @@ func getValue[T any](ctx context.Context, cache *Cache, key string) (T, bool, er
 // Example: set bytes with ttl
 //
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	fmt.Println(c.SetBytes(ctx, "token", []byte("abc"), time.Minute) == nil) // true
 func (c *Cache) SetBytes(ctx context.Context, key string, value []byte, ttl time.Duration) error {
 	return c.setBytes(operationContext(ctx), key, value, ttl)
@@ -393,7 +391,7 @@ func (c *Cache) setBytes(ctx context.Context, key string, value []byte, ttl time
 // Example: batch set keys
 //
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	err := c.BatchSetBytes(ctx, map[string][]byte{
 //		"a": []byte("1"),
 //		"b": []byte("2"),
@@ -420,7 +418,7 @@ func (c *Cache) batchSetBytes(ctx context.Context, values map[string][]byte, ttl
 // Example: refresh ahead
 //
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	body, err := c.RefreshAheadBytes(ctx, "dashboard:summary", time.Minute, 10*time.Second, func() ([]byte, error) {
 //		return []byte("payload"), nil
 //	})
@@ -519,7 +517,7 @@ func (c *Cache) setRefreshAheadValue(ctx context.Context, key string, value []by
 //
 //	type Summary struct { Text string `json:"text"` }
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	s, err := c.RefreshAhead(ctx, "dashboard:summary", time.Minute, 10*time.Second, func() (Summary, error) {
 //		return Summary{Text: "ok"}, nil
 //	})
@@ -558,7 +556,7 @@ func refreshAheadValue[T any](ctx context.Context, cache *Cache, key string, ttl
 // Example: refresh ahead with a custom codec
 //
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	codec := cache.ValueCodec[string]{
 //		Encode: func(value string) ([]byte, error) { return []byte(value), nil },
 //		Decode: func(body []byte) (string, error) { return string(body), nil },
@@ -611,7 +609,7 @@ func refreshAheadValueWithCodec[T any](ctx context.Context, cache *Cache, key st
 // Example: set string
 //
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	fmt.Println(c.SetString(ctx, "user:42:name", "Ada", time.Minute) == nil) // true
 func (c *Cache) SetString(ctx context.Context, key string, value string, ttl time.Duration) error {
 	return c.setString(operationContext(ctx), key, value, ttl)
@@ -632,7 +630,7 @@ func (c *Cache) setString(ctx context.Context, key string, value string, ttl tim
 //
 //	type Settings struct { Enabled bool `json:"enabled"` }
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	err := c.SetJSON(ctx, "settings:alerts", Settings{Enabled: true}, time.Minute)
 //	fmt.Println(err == nil) // true
 func (c *Cache) SetJSON[T any](ctx context.Context, key string, value T, ttl time.Duration) error {
@@ -666,7 +664,7 @@ func setJSON[T any](ctx context.Context, cache *Cache, key string, value T, ttl 
 //
 //	type Settings struct { Enabled bool `json:"enabled"` }
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	err := c.Set(ctx, "settings:alerts", Settings{Enabled: true}, time.Minute)
 //	err2 := c.Set(ctx, "settings:mode", "dark", time.Minute)
 //	fmt.Println(err == nil, err2 == nil) // true true
@@ -696,7 +694,7 @@ func setValue[T any](ctx context.Context, cache *Cache, key string, value T, ttl
 // Example: add once
 //
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	created, _ := c.Add(ctx, "boot:seeded", []byte("1"), time.Hour)
 //	fmt.Println(created) // true
 func (c *Cache) Add(ctx context.Context, key string, value []byte, ttl time.Duration) (bool, error) {
@@ -717,7 +715,7 @@ func (c *Cache) add(ctx context.Context, key string, value []byte, ttl time.Dura
 // Example: increment counter
 //
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	val, _ := c.Increment(ctx, "rate:login:42", 1, time.Minute)
 //	fmt.Println(val) // 1
 func (c *Cache) Increment(ctx context.Context, key string, delta int64, ttl time.Duration) (int64, error) {
@@ -738,7 +736,7 @@ func (c *Cache) increment(ctx context.Context, key string, delta int64, ttl time
 // Example: decrement counter
 //
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	val, _ := c.Decrement(ctx, "rate:login:42", 1, time.Minute)
 //	fmt.Println(val) // -1
 func (c *Cache) Decrement(ctx context.Context, key string, delta int64, ttl time.Duration) (int64, error) {
@@ -759,7 +757,7 @@ func (c *Cache) decrement(ctx context.Context, key string, delta int64, ttl time
 // Example: fixed-window rate limit metadata
 //
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	res, err := c.RateLimit(ctx, "rl:api:ip:1.2.3.4", 100, time.Minute)
 //	fmt.Println(err == nil, res.Allowed, res.Count, res.Remaining, !res.ResetAt.IsZero())
 //	// true true 1 99 true
@@ -802,7 +800,7 @@ func (c *Cache) rateLimit(ctx context.Context, key string, limit int64, window t
 // Example: try lock
 //
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	locked, _ := c.TryLock(ctx, "job:sync", 10*time.Second)
 //	fmt.Println(locked) // true
 //	if locked {
@@ -853,7 +851,7 @@ func (c *Cache) tryLockOwned(ctx context.Context, key string, owner []byte, ttl 
 // Example: lock with timeout
 //
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	locked, err := c.Lock(ctx, "job:sync", 10*time.Second, time.Second)
 //	fmt.Println(err == nil, locked) // true true
 //	if locked {
@@ -932,7 +930,7 @@ func (c *Cache) lockOwnedSince(ctx context.Context, key string, owner []byte, tt
 // Example: unlock key
 //
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	locked, _ := c.TryLock(ctx, "job:sync", 10*time.Second)
 //	if locked {
 //		_ = c.Unlock(ctx, "job:sync")
@@ -1016,7 +1014,7 @@ func newLockOwnerTokenFrom(source io.Reader) ([]byte, error) {
 // Example: pull and delete
 //
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	_ = c.SetString(ctx, "preview:banner:42", "abc", time.Minute)
 //	body, ok, _ := c.PullBytes(ctx, "preview:banner:42")
 //	fmt.Println(ok, string(body)) // true abc
@@ -1047,7 +1045,7 @@ func (c *Cache) pullBytes(ctx context.Context, key string) ([]byte, bool, error)
 //
 //	type Token struct { Value string `json:"value"` }
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	_ = c.Set(ctx, "preview:banner:42", Token{Value: "abc"}, time.Minute)
 //	tok, ok, err := c.Pull[Token](ctx, "preview:banner:42")
 //	fmt.Println(err == nil, ok, tok.Value) // true true abc
@@ -1082,7 +1080,7 @@ func pullValue[T any](ctx context.Context, cache *Cache, key string) (T, bool, e
 // Example: delete key
 //
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	_ = c.SetBytes(ctx, "a", []byte("1"), time.Minute)
 //	fmt.Println(c.Delete(ctx, "a") == nil) // true
 func (c *Cache) Delete(ctx context.Context, key string) error {
@@ -1103,7 +1101,7 @@ func (c *Cache) delete(ctx context.Context, key string) error {
 // Example: delete many keys
 //
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	fmt.Println(c.DeleteMany(ctx, "a", "b") == nil) // true
 func (c *Cache) DeleteMany(ctx context.Context, keys ...string) error {
 	return c.deleteMany(operationContext(ctx), keys...)
@@ -1125,7 +1123,7 @@ func (c *Cache) deleteMany(ctx context.Context, keys ...string) error {
 // Example: flush all keys
 //
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	_ = c.SetBytes(ctx, "a", []byte("1"), time.Minute)
 //	fmt.Println(c.Flush(ctx) == nil) // true
 func (c *Cache) Flush(ctx context.Context) error {
@@ -1147,7 +1145,7 @@ func (c *Cache) flush(ctx context.Context) error {
 // Example: remember bytes
 //
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	data, err := c.RememberBytes(ctx, "dashboard:summary", time.Minute, func() ([]byte, error) {
 //		return []byte("payload"), nil
 //	})
@@ -1175,7 +1173,7 @@ const refreshLockPrefix = "__refresh_lock:"
 // Example: stale fallback on upstream failure
 //
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	body, usedStale, err := c.RememberStaleBytes(ctx, "profile:42", time.Minute, 10*time.Minute, func() ([]byte, error) {
 //		return []byte(`{"name":"Ada"}`), nil
 //	})
@@ -1274,7 +1272,7 @@ func (c *Cache) rememberBytes(ctx context.Context, key string, ttl time.Duration
 //
 //	type Profile struct { Name string `json:"name"` }
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	profile, usedStale, err := c.RememberStale(ctx, "profile:42", time.Minute, 10*time.Minute, func() (Profile, error) {
 //		return Profile{Name: "Ada"}, nil
 //	})
@@ -1303,7 +1301,7 @@ func RememberStale[T any](ctx context.Context, cache *Cache, key string, ttl, st
 //
 //	type Profile struct { Name string `json:"name"` }
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	profile, err := c.Remember(ctx, "profile:42", time.Minute, func() (Profile, error) {
 //		return Profile{Name: "Ada"}, nil
 //	})

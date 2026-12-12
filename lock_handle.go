@@ -31,7 +31,7 @@ type LockHandle struct {
 // Example: lock handle acquire/release
 //
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	lock := c.NewLockHandle("job:sync", 10*time.Second)
 //	locked, err := lock.Acquire(ctx)
 //	fmt.Println(err == nil, locked) // true true
@@ -57,7 +57,7 @@ func (c *Cache) NewLockHandle(key string, ttl time.Duration) *LockHandle {
 // Example: single acquire attempt
 //
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	lock := c.NewLockHandle("job:sync", 10*time.Second)
 //	locked, err := lock.Acquire(ctx)
 //	fmt.Println(err == nil, locked) // true true
@@ -86,7 +86,7 @@ func (l *LockHandle) Acquire(ctx context.Context) (bool, error) {
 // Example: release a held lock
 //
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	lock := c.NewLockHandle("job:sync", 10*time.Second)
 //	locked, _ := lock.Acquire(ctx)
 //	if locked {
@@ -111,7 +111,7 @@ func (l *LockHandle) Release(ctx context.Context) error {
 // Example: acquire once and auto-release
 //
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	lock := c.NewLockHandle("job:sync", 10*time.Second)
 //	locked, err := lock.Get(ctx, func() error {
 //		// do protected work
@@ -160,7 +160,7 @@ func (l *LockHandle) get(ctx context.Context, fn func(context.Context) error) (b
 // Example: wait for lock, then auto-release
 //
 //	ctx := context.Background()
-//	c := cache.NewCache(cache.NewMemoryStore(ctx))
+//	c := cache.NewMemory()
 //	lock := c.NewLockHandle("job:sync", 10*time.Second)
 //	locked, err := lock.Block(ctx, 500*time.Millisecond, 25*time.Millisecond, func() error {
 //		// do protected work

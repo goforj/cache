@@ -12,7 +12,7 @@ func main() {
 
 	// Example: unlock key
 	ctx := context.Background()
-	c := cache.NewCache(cache.NewMemoryStore(ctx))
+	c := cache.NewMemory()
 	locked, _ := c.TryLock(ctx, "job:sync", 10*time.Second)
 	if locked {
 		_ = c.Unlock(ctx, "job:sync")

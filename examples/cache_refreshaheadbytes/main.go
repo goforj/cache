@@ -14,7 +14,7 @@ func main() {
 
 	// Example: refresh ahead
 	ctx := context.Background()
-	c := cache.NewCache(cache.NewMemoryStore(ctx))
+	c := cache.NewMemory()
 	body, err := c.RefreshAheadBytes(ctx, "dashboard:summary", time.Minute, 10*time.Second, func() ([]byte, error) {
 		return []byte("payload"), nil
 	})

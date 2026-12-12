@@ -13,6 +13,6 @@ func main() {
 
 	// Example: set string
 	ctx := context.Background()
-	c := cache.NewCache(cache.NewMemoryStore(ctx))
+	c := cache.NewMemory()
 	fmt.Println(c.SetString(ctx, "user:42:name", "Ada", time.Minute) == nil) // true
 }

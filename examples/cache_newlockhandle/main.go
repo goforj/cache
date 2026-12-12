@@ -13,7 +13,7 @@ func main() {
 
 	// Example: lock handle acquire/release
 	ctx := context.Background()
-	c := cache.NewCache(cache.NewMemoryStore(ctx))
+	c := cache.NewMemory()
 	lock := c.NewLockHandle("job:sync", 10*time.Second)
 	locked, err := lock.Acquire(ctx)
 	fmt.Println(err == nil, locked) // true true

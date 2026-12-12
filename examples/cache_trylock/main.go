@@ -13,7 +13,7 @@ func main() {
 
 	// Example: try lock
 	ctx := context.Background()
-	c := cache.NewCache(cache.NewMemoryStore(ctx))
+	c := cache.NewMemory()
 	locked, _ := c.TryLock(ctx, "job:sync", 10*time.Second)
 	fmt.Println(locked) // true
 	if locked {

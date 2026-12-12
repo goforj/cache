@@ -16,7 +16,7 @@ func main() {
 		Name string `json:"name"`
 	}
 	ctx := context.Background()
-	c := cache.NewCache(cache.NewMemoryStore(ctx))
+	c := cache.NewMemory()
 	_ = c.SetJSON(ctx, "profile:42", Profile{Name: "Ada"}, time.Minute)
 	profile, ok, err := c.GetJSON[Profile](ctx, "profile:42")
 	fmt.Println(err == nil, ok, profile.Name) // true true Ada

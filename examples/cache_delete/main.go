@@ -13,7 +13,7 @@ func main() {
 
 	// Example: delete key
 	ctx := context.Background()
-	c := cache.NewCache(cache.NewMemoryStore(ctx))
+	c := cache.NewMemory()
 	_ = c.SetBytes(ctx, "a", []byte("1"), time.Minute)
 	fmt.Println(c.Delete(ctx, "a") == nil) // true
 }

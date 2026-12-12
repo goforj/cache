@@ -15,7 +15,7 @@ func main() {
 
 	// Example: wait for lock, then auto-release
 	ctx := context.Background()
-	c := cache.NewCache(cache.NewMemoryStore(ctx))
+	c := cache.NewMemory()
 	lock := c.NewLockHandle("job:sync", 10*time.Second)
 	locked, err := lock.Block(ctx, 500*time.Millisecond, 25*time.Millisecond, func() error {
 		// do protected work

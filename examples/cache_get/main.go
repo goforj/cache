@@ -19,7 +19,7 @@ func main() {
 		Name string `json:"name"`
 	}
 	ctx := context.Background()
-	c := cache.NewCache(cache.NewMemoryStore(ctx))
+	c := cache.NewMemory()
 	_ = c.Set(ctx, "profile:42", Profile{Name: "Ada"}, time.Minute)
 	_ = c.Set(ctx, "settings:mode", "dark", time.Minute)
 	profile, ok, err := c.Get[Profile](ctx, "profile:42")

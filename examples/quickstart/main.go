@@ -4,27 +4,28 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"strconv"
 	"time"
 
 	"goforj.dev/cache"
 )
 
-// main loads and caches a price in cents.
+// main shows that a second lookup reuses the first price.
 func main() {
 	ctx := context.Background()
-
-	// Create an in-memory cache store.
-	c := cache.NewCache(cache.NewMemoryStore(ctx))
-
-	// Load the price on a cache miss and keep it for one minute.
-	price, err := c.Remember(ctx, "product:42:price", time.Minute, func() (int, error) {
-		return strconv.Atoi("4900")
-	})
-	if err != nil {
-		log.Fatal(err)
+	c := cache.NewMemory()
+	loads := 0
+	loadPrice := func() (int, error) {
+		loads++
+		return 4900, nil
 	}
 
-	fmt.Printf("Desk lamp costs %d cents\n", price)
-	// Output: Desk lamp costs 4900 cents
+	for range 2 {
+		price, err := c.Remember(ctx, "product:42:price", time.Minute, loadPrice)
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Printf("Price: %d cents, loads: %d\n", price, loads)
+		// Output: Price: 4900 cents, loads: 1
+		// Output: Price: 4900 cents, loads: 1
+	}
 }
