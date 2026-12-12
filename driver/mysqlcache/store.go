@@ -24,15 +24,10 @@ type Config struct {
 // Example: mysql via explicit driver config
 //
 //	store, err := mysqlcache.New(mysqlcache.Config{
-//		BaseConfig: cachecore.BaseConfig{
-//			DefaultTTL: 5 * time.Minute,
-//			Prefix:     "app",
-//		},
-//		DSN:   "user:pass@tcp(127.0.0.1:3306)/app?parseTime=true",
-//		Table: "cache_entries",
+//		DSN: "user:pass@tcp(127.0.0.1:3306)/app?parseTime=true",
 //	})
 //	if err != nil {
-//		panic(err)
+//		return err
 //	}
 //	fmt.Println(store.Driver()) // sql
 func New(cfg Config) (cachecore.Store, error) {

@@ -5,9 +5,8 @@ package main
 
 import (
 	"fmt"
-	"time"
+	"os"
 
-	"goforj.dev/cache/cachecore"
 	"goforj.dev/cache/driver/postgrescache"
 )
 
@@ -15,15 +14,11 @@ import (
 func main() {
 	// Example: postgres via explicit driver config.
 	store, err := postgrescache.New(postgrescache.Config{
-		BaseConfig: cachecore.BaseConfig{
-			DefaultTTL: 5 * time.Minute,
-			Prefix:     "app",
-		},
-		DSN:   "postgres://user:pass@localhost:5432/app?sslmode=disable",
-		Table: "cache_entries",
+		DSN: "postgres://user:pass@localhost:5432/app?sslmode=disable",
 	})
 	if err != nil {
-		panic(err)
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
 	fmt.Println(store.Driver()) // sql
 }

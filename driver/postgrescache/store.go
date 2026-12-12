@@ -24,15 +24,10 @@ type Config struct {
 // Example: postgres via explicit driver config
 //
 //	store, err := postgrescache.New(postgrescache.Config{
-//		BaseConfig: cachecore.BaseConfig{
-//			DefaultTTL: 5 * time.Minute,
-//			Prefix:     "app",
-//		},
-//		DSN:   "postgres://user:pass@localhost:5432/app?sslmode=disable",
-//		Table: "cache_entries",
+//		DSN: "postgres://user:pass@localhost:5432/app?sslmode=disable",
 //	})
 //	if err != nil {
-//		panic(err)
+//		return err
 //	}
 //	fmt.Println(store.Driver()) // sql
 func New(cfg Config) (cachecore.Store, error) {

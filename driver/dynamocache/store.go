@@ -65,21 +65,16 @@ const (
 // - Client: auto-created when nil (uses Region and optional Endpoint)
 // - Endpoint: empty by default (normal AWS endpoint resolution)
 //
-// Example: custom dynamo table via explicit driver config
+// Example: use a custom DynamoDB table
 //
 //	ctx := context.Background()
 //	store, err := dynamocache.New(ctx, dynamocache.Config{
-//		BaseConfig: cachecore.BaseConfig{
-//			DefaultTTL: 5 * time.Minute,
-//			Prefix:     "app",
-//		},
-//		Region: "us-east-1",
-//		Table:  "cache_entries",
+//		Table: "sessions",
 //	})
 //	if err != nil {
-//		panic(err)
+//		return err
 //	}
-//	fmt.Println(store.Driver()) // dynamo
+//	fmt.Println(store.Driver()) // dynamodb
 func New(ctx context.Context, cfg Config) (cachecore.Store, error) {
 	if err := cachecore.ValidateBaseConfig(cfg.BaseConfig); err != nil {
 		return nil, err

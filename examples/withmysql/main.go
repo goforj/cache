@@ -5,9 +5,8 @@ package main
 
 import (
 	"fmt"
-	"time"
+	"os"
 
-	"goforj.dev/cache/cachecore"
 	"goforj.dev/cache/driver/mysqlcache"
 )
 
@@ -15,15 +14,11 @@ import (
 func main() {
 	// Example: mysql via explicit driver config.
 	store, err := mysqlcache.New(mysqlcache.Config{
-		BaseConfig: cachecore.BaseConfig{
-			DefaultTTL: 5 * time.Minute,
-			Prefix:     "app",
-		},
-		DSN:   "user:pass@tcp(127.0.0.1:3306)/app?parseTime=true",
-		Table: "cache_entries",
+		DSN: "user:pass@tcp(127.0.0.1:3306)/app?parseTime=true",
 	})
 	if err != nil {
-		panic(err)
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
 	fmt.Println(store.Driver()) // sql
 }

@@ -6,16 +6,19 @@ package main
 import (
 	"context"
 	"fmt"
+	"os"
+
 	"goforj.dev/cache/driver/dynamocache"
 )
 
 // main keeps this generated example executable so API drift fails during compilation.
 func main() {
-	// Example: custom dynamo table via explicit driver config.
+	// Example: use a custom DynamoDB table.
 	ctx := context.Background()
-	store, err := dynamocache.New(ctx, dynamocache.Config{Table: "cache_entries"})
+	store, err := dynamocache.New(ctx, dynamocache.Config{Table: "sessions"})
 	if err != nil {
-		panic(err)
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
 	fmt.Println(store.Driver()) // dynamodb
 }

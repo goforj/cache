@@ -2,14 +2,13 @@ package main
 
 import (
 	"fmt"
-	"goforj.dev/cache/cachecore"
 	"goforj.dev/cache/driver/sqlcore"
 	_ "modernc.org/sqlite"
-	"time"
+	"os"
 )
 
-// main keeps this generated example executable so API drift fails during compilation.
-func main() {
+// run demonstrates New.
+func run() error {
 	// New opens a SQL-backed cache store and initializes its schema. The caller owns
 	// the store and can release its database pool through io.Closer.
 	//
@@ -22,16 +21,20 @@ func main() {
 
 	// Example: advanced shared SQL core config
 	store, err := sqlcore.New(sqlcore.Config{
-		BaseConfig: cachecore.BaseConfig{
-			DefaultTTL: 5 * time.Minute,
-			Prefix:     "app",
-		},
 		DriverName: "sqlite",
 		DSN:        "file::memory:?cache=shared",
-		Table:      "cache_entries",
 	})
 	if err != nil {
-		panic(err)
+		return err
 	}
 	fmt.Println(store.Driver()) // sql
+	return nil
+}
+
+// main keeps this generated example executable so API drift fails during compilation.
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 }

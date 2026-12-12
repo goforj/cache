@@ -2,13 +2,12 @@ package main
 
 import (
 	"fmt"
-	"goforj.dev/cache/cachecore"
 	"goforj.dev/cache/driver/sqlitecache"
-	"time"
+	"os"
 )
 
-// main keeps this generated example executable so API drift fails during compilation.
-func main() {
+// run demonstrates New.
+func run() error {
 	// New builds a sqlite-backed cachecore.Store.
 	//
 	// Defaults:
@@ -19,15 +18,19 @@ func main() {
 
 	// Example: sqlite via explicit driver config
 	store, err := sqlitecache.New(sqlitecache.Config{
-		BaseConfig: cachecore.BaseConfig{
-			DefaultTTL: 5 * time.Minute,
-			Prefix:     "app",
-		},
-		DSN:   "file::memory:?cache=shared",
-		Table: "cache_entries",
+		DSN: "file::memory:?cache=shared",
 	})
 	if err != nil {
-		panic(err)
+		return err
 	}
 	fmt.Println(store.Driver()) // sql
+	return nil
+}
+
+// main keeps this generated example executable so API drift fails during compilation.
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 }

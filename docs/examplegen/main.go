@@ -460,7 +460,13 @@ func writeMain(base string, fd *FuncDoc, importPath string) error {
 	}
 	blankImports := map[string]bool{}
 
+	fallible := false
 	for _, ex := range fd.Examples {
+		if returnsError(ex.Code) {
+			fallible = true
+			imports["fmt"] = true
+			imports["os"] = true
+		}
 		if strings.Contains(ex.Code, "fmt.") {
 			imports["fmt"] = true
 		}
@@ -556,8 +562,12 @@ func writeMain(base string, fd *FuncDoc, importPath string) error {
 		buf.WriteString(")\n\n")
 	}
 
-	buf.WriteString(generatedMainComment + "\n")
-	buf.WriteString("func main() {\n")
+	if fallible {
+		fmt.Fprintf(&buf, "// run demonstrates %s.\nfunc run() error {\n", fd.Name)
+	} else {
+		buf.WriteString(generatedMainComment + "\n")
+		buf.WriteString("func main() {\n")
+	}
 
 	if fd.Description != "" {
 		for _, line := range strings.Split(fd.Description, "\n") {
@@ -582,7 +592,22 @@ func writeMain(base string, fd *FuncDoc, importPath string) error {
 		}
 	}
 
-	buf.WriteString("}\n")
+	if fallible {
+		buf.WriteString(`	return nil
+}
+
+`)
+		buf.WriteString(generatedMainComment + "\n")
+		buf.WriteString(`func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+`)
+	} else {
+		buf.WriteString("}\n")
+	}
 
 	formatted, err := formatGeneratedSource(target, buf.Bytes())
 	if err != nil {
@@ -647,4 +672,24 @@ func formatGeneratedSource(target string, source []byte) ([]byte, error) {
 		return nil, fmt.Errorf("format generated example %s: %w", target, err)
 	}
 	return formatted, nil
+}
+
+// returnsError distinguishes a snippet's own error returns from returns inside callbacks.
+func returnsError(code string) bool {
+	expr, err := parser.ParseExpr("func() {\n" + code + "\n}")
+	if err != nil {
+		// Leave syntax diagnostics to the example build.
+		return false
+	}
+	found := false
+	ast.Inspect(expr, func(node ast.Node) bool {
+		switch n := node.(type) {
+		case *ast.FuncLit:
+			return n == expr
+		case *ast.ReturnStmt:
+			found = found || len(n.Results) > 0
+		}
+		return !found
+	})
+	return found
 }

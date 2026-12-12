@@ -540,17 +540,12 @@ Defaults:
 ```go
 ctx := context.Background()
 store, err := dynamocache.New(ctx, dynamocache.Config{
-	BaseConfig: cachecore.BaseConfig{
-		DefaultTTL: 5 * time.Minute,
-		Prefix:     "app",
-	},
-	Region: "us-east-1",
-	Table:  "cache_entries",
+	Table: "sessions",
 })
 if err != nil {
-	panic(err)
+	return err
 }
-fmt.Println(store.Driver()) // dynamo
+fmt.Println(store.Driver()) // dynamodb
 ```
 
 ### <a id="driver-config-memcachedcache"></a>Memcached
@@ -585,15 +580,10 @@ Defaults:
 
 ```go
 store, err := mysqlcache.New(mysqlcache.Config{
-	BaseConfig: cachecore.BaseConfig{
-		DefaultTTL: 5 * time.Minute,
-		Prefix:     "app",
-	},
-	DSN:   "user:pass@tcp(127.0.0.1:3306)/app?parseTime=true",
-	Table: "cache_entries",
+	DSN: "user:pass@tcp(127.0.0.1:3306)/app?parseTime=true",
 })
 if err != nil {
-	panic(err)
+	return err
 }
 fmt.Println(store.Driver()) // sql
 ```
@@ -629,15 +619,10 @@ Defaults:
 
 ```go
 store, err := postgrescache.New(postgrescache.Config{
-	BaseConfig: cachecore.BaseConfig{
-		DefaultTTL: 5 * time.Minute,
-		Prefix:     "app",
-	},
-	DSN:   "postgres://user:pass@localhost:5432/app?sslmode=disable",
-	Table: "cache_entries",
+	DSN: "postgres://user:pass@localhost:5432/app?sslmode=disable",
 })
 if err != nil {
-	panic(err)
+	return err
 }
 fmt.Println(store.Driver()) // sql
 ```
@@ -676,16 +661,11 @@ Defaults:
 
 ```go
 store, err := sqlcore.New(sqlcore.Config{
-	BaseConfig: cachecore.BaseConfig{
-		DefaultTTL: 5 * time.Minute,
-		Prefix:     "app",
-	},
 	DriverName: "sqlite",
 	DSN:        "file::memory:?cache=shared",
-	Table:      "cache_entries",
 })
 if err != nil {
-	panic(err)
+	return err
 }
 fmt.Println(store.Driver()) // sql
 ```
@@ -700,15 +680,10 @@ Defaults:
 
 ```go
 store, err := sqlitecache.New(sqlitecache.Config{
-	BaseConfig: cachecore.BaseConfig{
-		DefaultTTL: 5 * time.Minute,
-		Prefix:     "app",
-	},
-	DSN:   "file::memory:?cache=shared",
-	Table: "cache_entries",
+	DSN: "file::memory:?cache=shared",
 })
 if err != nil {
-	panic(err)
+	return err
 }
 fmt.Println(store.Driver()) // sql
 ```
