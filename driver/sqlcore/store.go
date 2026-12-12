@@ -60,8 +60,7 @@ var sqlIdentPartRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 //		DSN:        "file::memory:?cache=shared",
 //	})
 //	if err != nil {
-//		fmt.Fprintln(os.Stderr, err)
-//		return
+//		return err
 //	}
 //	fmt.Println(store.Driver()) // sql
 func New(cfg Config) (cachecore.Store, error) {

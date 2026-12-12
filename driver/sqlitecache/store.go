@@ -27,8 +27,7 @@ type Config struct {
 //		DSN: "file::memory:?cache=shared",
 //	})
 //	if err != nil {
-//		fmt.Fprintln(os.Stderr, err)
-//		return
+//		return err
 //	}
 //	fmt.Println(store.Driver()) // sql
 func New(cfg Config) (cachecore.Store, error) {

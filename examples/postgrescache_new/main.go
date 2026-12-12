@@ -6,8 +6,8 @@ import (
 	"os"
 )
 
-// main keeps this generated example executable so API drift fails during compilation.
-func main() {
+// run demonstrates New.
+func run() error {
 	// New builds a postgres-backed cachecore.Store using the pgx stdlib driver.
 	//
 	// Defaults:
@@ -21,8 +21,16 @@ func main() {
 		DSN: "postgres://user:pass@localhost:5432/app?sslmode=disable",
 	})
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return
+		return err
 	}
 	fmt.Println(store.Driver()) // sql
+	return nil
+}
+
+// main keeps this generated example executable so API drift fails during compilation.
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 }

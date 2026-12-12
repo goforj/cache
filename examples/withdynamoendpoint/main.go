@@ -18,7 +18,7 @@ func main() {
 	store, err := dynamocache.New(ctx, dynamocache.Config{Endpoint: "http://localhost:8000"})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		return
+		os.Exit(1)
 	}
 	fmt.Println(store.Driver()) // dynamodb
 }

@@ -72,8 +72,7 @@ const (
 //		Table: "sessions",
 //	})
 //	if err != nil {
-//		fmt.Fprintln(os.Stderr, err)
-//		return
+//		return err
 //	}
 //	fmt.Println(store.Driver()) // dynamodb
 func New(ctx context.Context, cfg Config) (cachecore.Store, error) {

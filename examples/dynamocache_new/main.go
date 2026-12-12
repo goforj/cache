@@ -7,8 +7,8 @@ import (
 	"os"
 )
 
-// main keeps this generated example executable so API drift fails during compilation.
-func main() {
+// run demonstrates New.
+func run() error {
 	// New builds a DynamoDB-backed cachecore.Store.
 	//
 	// Defaults:
@@ -25,8 +25,16 @@ func main() {
 		Table: "sessions",
 	})
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return
+		return err
 	}
 	fmt.Println(store.Driver()) // dynamodb
+	return nil
+}
+
+// main keeps this generated example executable so API drift fails during compilation.
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 }

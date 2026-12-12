@@ -27,8 +27,7 @@ type Config struct {
 //		DSN: "user:pass@tcp(127.0.0.1:3306)/app?parseTime=true",
 //	})
 //	if err != nil {
-//		fmt.Fprintln(os.Stderr, err)
-//		return
+//		return err
 //	}
 //	fmt.Println(store.Driver()) // sql
 func New(cfg Config) (cachecore.Store, error) {

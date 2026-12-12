@@ -543,8 +543,7 @@ store, err := dynamocache.New(ctx, dynamocache.Config{
 	Table: "sessions",
 })
 if err != nil {
-	fmt.Fprintln(os.Stderr, err)
-	return
+	return err
 }
 fmt.Println(store.Driver()) // dynamodb
 ```
@@ -584,8 +583,7 @@ store, err := mysqlcache.New(mysqlcache.Config{
 	DSN: "user:pass@tcp(127.0.0.1:3306)/app?parseTime=true",
 })
 if err != nil {
-	fmt.Fprintln(os.Stderr, err)
-	return
+	return err
 }
 fmt.Println(store.Driver()) // sql
 ```
@@ -624,8 +622,7 @@ store, err := postgrescache.New(postgrescache.Config{
 	DSN: "postgres://user:pass@localhost:5432/app?sslmode=disable",
 })
 if err != nil {
-	fmt.Fprintln(os.Stderr, err)
-	return
+	return err
 }
 fmt.Println(store.Driver()) // sql
 ```
@@ -668,8 +665,7 @@ store, err := sqlcore.New(sqlcore.Config{
 	DSN:        "file::memory:?cache=shared",
 })
 if err != nil {
-	fmt.Fprintln(os.Stderr, err)
-	return
+	return err
 }
 fmt.Println(store.Driver()) // sql
 ```
@@ -687,8 +683,7 @@ store, err := sqlitecache.New(sqlitecache.Config{
 	DSN: "file::memory:?cache=shared",
 })
 if err != nil {
-	fmt.Fprintln(os.Stderr, err)
-	return
+	return err
 }
 fmt.Println(store.Driver()) // sql
 ```

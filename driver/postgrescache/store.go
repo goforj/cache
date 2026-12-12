@@ -27,8 +27,7 @@ type Config struct {
 //		DSN: "postgres://user:pass@localhost:5432/app?sslmode=disable",
 //	})
 //	if err != nil {
-//		fmt.Fprintln(os.Stderr, err)
-//		return
+//		return err
 //	}
 //	fmt.Println(store.Driver()) // sql
 func New(cfg Config) (cachecore.Store, error) {
