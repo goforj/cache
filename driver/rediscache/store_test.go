@@ -348,3 +348,16 @@ func TestInspectRedisNamespace(t *testing.T) {
 		t.Fatal("missing scan failure")
 	}
 }
+
+// TestLeasePrecision ensures millisecond conversion never shortens an owner lease.
+func TestLeasePrecision(t *testing.T) {
+	client := newTestClient(t)
+	s := New(Config{Client: client}).(*store)
+	ok, err := s.LockAcquire(t.Context(), "lease", []byte("owner"), 1900*time.Microsecond)
+	if !ok || err != nil {
+		t.Fatalf("acquire = %v, %v", ok, err)
+	}
+	if ttl := client.srv.TTL("app:lease"); ttl != 2*time.Millisecond {
+		t.Fatalf("lease TTL = %v", ttl)
+	}
+}

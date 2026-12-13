@@ -129,7 +129,8 @@ func (s *store) milliseconds(ttl time.Duration) int64 {
 	if ttl <= 0 {
 		ttl = s.defaultTTL
 	}
-	return max(1, ttl.Milliseconds())
+	// Redis accepts whole milliseconds. Round up without overflowing a long lease.
+	return 1 + (ttl - 1).Milliseconds()
 }
 
 // scan treats namespace punctuation literally so Flush cannot delete a neighboring prefix.

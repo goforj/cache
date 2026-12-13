@@ -16,7 +16,7 @@
 <!-- goforj:release-badges:end -->
     <a href="https://codecov.io/gh/goforj/cache"><img src="https://codecov.io/gh/goforj/cache/graph/badge.svg" alt="Codecov"></a>
 <!-- test-count:embed:start -->
-    <img src="https://img.shields.io/badge/unit_tests-453-brightgreen" alt="Unit tests (passing count)">
+    <img src="https://img.shields.io/badge/unit_tests-456-brightgreen" alt="Unit tests (passing count)">
     <img src="https://img.shields.io/badge/local_integration_tests-109-blue" alt="Local integration tests (passing count)">
 <!-- test-count:embed:end -->
 
