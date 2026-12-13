@@ -1,2 +1,6 @@
 github.com/patrickmn/go-cache v2.1.0+incompatible h1:HRMgzkcYKYpi3C8ajMPV8OFXaaRUnok+kx1WdO15EQc=
 github.com/patrickmn/go-cache v2.1.0+incompatible/go.mod h1:3Qf8kWWT7OJRJbdiICTKqZju1ZixQ/KpMGzzAfe6+WQ=
+goforj.dev/cache/cachecore v0.8.0 h1:/3XHArtAVUD1JuuefnU43cOHfdyhpRcMWwrNiEkaYNs=
+goforj.dev/cache/cachecore v0.8.0/go.mod h1:o/XV6YH5qZ+diy0dZS41OR7JCEAPXj8nvTEjh8vM8og=
+goforj.dev/cache/cachetest v0.8.0 h1:q1DcuGuYkkG/GffatnfF1qLi4NXPv8u1HM+hoHRiDHQ=
+goforj.dev/cache/cachetest v0.8.0/go.mod h1:GS5GE6Upf6LzS3x6dLQuqULt49Z4mW7oST7MDCUZIpI=

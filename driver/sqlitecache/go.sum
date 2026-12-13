@@ -12,6 +12,12 @@ github.com/ncruces/go-strftime v1.0.0 h1:HMFp8mLCTPp341M/ZnA4qaf7ZlsbTc+miZjCLOF
 github.com/ncruces/go-strftime v1.0.0/go.mod h1:Fwc5htZGVVkseilnfgOVb9mKy6w1naJmn9CehxcKcls=
 github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec h1:W09IVJc94icq4NjY3clb7Lk8O1qJ8BdBEF8z0ibU0rE=
 github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec/go.mod h1:qqbHyh8v60DhA7CoWK5oRCqLrMHRGoxYCSS9EjAz6Eo=
+goforj.dev/cache/cachecore v0.8.0 h1:/3XHArtAVUD1JuuefnU43cOHfdyhpRcMWwrNiEkaYNs=
+goforj.dev/cache/cachecore v0.8.0/go.mod h1:o/XV6YH5qZ+diy0dZS41OR7JCEAPXj8nvTEjh8vM8og=
+goforj.dev/cache/cachetest v0.8.0 h1:q1DcuGuYkkG/GffatnfF1qLi4NXPv8u1HM+hoHRiDHQ=
+goforj.dev/cache/cachetest v0.8.0/go.mod h1:GS5GE6Upf6LzS3x6dLQuqULt49Z4mW7oST7MDCUZIpI=
+goforj.dev/cache/driver/sqlcore v0.8.0 h1:Dpw2EougJI2eb8cMwP1carGJd8DDRDRyFn2OlYuYgpk=
+goforj.dev/cache/driver/sqlcore v0.8.0/go.mod h1:IUsT/dAACzXzvRxTf8jJMudS4qH6J37Em/C2KEWcxyI=
 golang.org/x/mod v0.38.0 h1:MECBjubtXD7yj4HrhIUcywNaGeNVUdfVnxmPajOk4yk=
 golang.org/x/mod v0.38.0/go.mod h1:V6Xz0pq8TQ3dGqVQ1FVHuelZpAL0uNhSkk9ogYP3c40=
 golang.org/x/sync v0.22.0 h1:SZjpbeLmrCk4xhRSZFNZW5gFUeCeFgjekvI/+gfScek=
