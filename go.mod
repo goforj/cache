@@ -4,6 +4,6 @@ go 1.27.0
 
 require (
 	github.com/patrickmn/go-cache v2.1.0+incompatible
-	goforj.dev/cache/cachecore v0.8.0
-	goforj.dev/cache/cachetest v0.8.0
+	goforj.dev/cache/cachecore v0.9.0
+	goforj.dev/cache/cachetest v0.9.0
 )

@@ -3,16 +3,16 @@ module goforj.dev/cache/examples
 go 1.27.0
 
 require (
-	goforj.dev/cache v0.8.0
-	goforj.dev/cache/cachecore v0.8.0
-	goforj.dev/cache/driver/dynamocache v0.8.0
-	goforj.dev/cache/driver/memcachedcache v0.8.0
-	goforj.dev/cache/driver/mysqlcache v0.8.0
-	goforj.dev/cache/driver/natscache v0.8.0
-	goforj.dev/cache/driver/postgrescache v0.8.0
-	goforj.dev/cache/driver/rediscache v0.8.0
-	goforj.dev/cache/driver/sqlcore v0.8.0
-	goforj.dev/cache/driver/sqlitecache v0.8.0
+	goforj.dev/cache v0.9.0
+	goforj.dev/cache/cachecore v0.9.0
+	goforj.dev/cache/driver/dynamocache v0.9.0
+	goforj.dev/cache/driver/memcachedcache v0.9.0
+	goforj.dev/cache/driver/mysqlcache v0.9.0
+	goforj.dev/cache/driver/natscache v0.9.0
+	goforj.dev/cache/driver/postgrescache v0.9.0
+	goforj.dev/cache/driver/rediscache v0.9.0
+	goforj.dev/cache/driver/sqlcore v0.9.0
+	goforj.dev/cache/driver/sqlitecache v0.9.0
 	modernc.org/sqlite v1.63.0
 )
 
