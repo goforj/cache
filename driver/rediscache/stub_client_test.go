@@ -11,8 +11,9 @@ import (
 
 type testClient struct {
 	*redis.Pool
-	srv  *miniredis.Miniredis
-	fail string
+	srv     *miniredis.Miniredis
+	fail    string
+	evalErr error
 }
 
 // newTestClient exercises the Redis protocol instead of reimplementing cache semantics in a stub.
@@ -39,18 +40,38 @@ func (c *testClient) GetContext(ctx context.Context) (redis.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	return failingConn{conn.(redis.ConnWithContext), c.fail}, nil
+	return failingConn{conn.(redis.ConnWithContext), c.fail, c.evalErr}, nil
 }
 
 type failingConn struct {
 	redis.ConnWithContext
-	fail string
+	fail    string
+	evalErr error
 }
 
 // DoContext injects errors only at the requested command boundary.
 func (c failingConn) DoContext(ctx context.Context, cmd string, args ...any) (any, error) {
-	if cmd == c.fail {
+	if cmd == "" {
+		switch c.fail {
+		case "drain":
+			return nil, errors.New("drain failed")
+		case "short":
+			return []any{}, nil
+		}
+	}
+	if cmd == "EVAL" && c.evalErr != nil {
+		return nil, c.evalErr
+	}
+	if c.fail != "" && cmd == c.fail {
 		return nil, errors.New("failed " + cmd)
 	}
 	return c.ConnWithContext.DoContext(ctx, cmd, args...)
+}
+
+// Send simulates an interrupted pipeline before Redigo has a reply to read.
+func (c failingConn) Send(cmd string, args ...any) error {
+	if cmd == c.fail {
+		return errors.New("send failed")
+	}
+	return c.ConnWithContext.Send(cmd, args...)
 }
