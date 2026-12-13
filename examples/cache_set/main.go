@@ -19,7 +19,7 @@ func main() {
 		Enabled bool `json:"enabled"`
 	}
 	ctx := context.Background()
-	c := cache.NewCache(cache.NewMemoryStore(ctx))
+	c := cache.NewMemory()
 	err := c.Set(ctx, "settings:alerts", Settings{Enabled: true}, time.Minute)
 	err2 := c.Set(ctx, "settings:mode", "dark", time.Minute)
 	fmt.Println(err == nil, err2 == nil) // true true

@@ -19,7 +19,7 @@ func main() {
 		Value string `json:"value"`
 	}
 	ctx := context.Background()
-	c := cache.NewCache(cache.NewMemoryStore(ctx))
+	c := cache.NewMemory()
 	_ = c.Set(ctx, "preview:banner:42", Token{Value: "abc"}, time.Minute)
 	tok, ok, err := c.Pull[Token](ctx, "preview:banner:42")
 	fmt.Println(err == nil, ok, tok.Value) // true true abc

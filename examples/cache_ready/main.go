@@ -12,6 +12,6 @@ func main() {
 
 	// Example: readiness probe
 	ctx := context.Background()
-	c := cache.NewCache(cache.NewMemoryStore(ctx))
+	c := cache.NewMemory()
 	fmt.Println(c.Ready(ctx) == nil) // true
 }

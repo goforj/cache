@@ -12,7 +12,7 @@ func main() {
 
 	// Example: get string
 	ctx := context.Background()
-	c := cache.NewCache(cache.NewMemoryStore(ctx))
+	c := cache.NewMemory()
 	_ = c.SetString(ctx, "user:42:name", "Ada", 0)
 	name, ok, _ := c.GetString(ctx, "user:42:name")
 	fmt.Println(ok, name) // true Ada

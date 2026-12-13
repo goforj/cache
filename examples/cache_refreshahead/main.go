@@ -16,7 +16,7 @@ func main() {
 		Text string `json:"text"`
 	}
 	ctx := context.Background()
-	c := cache.NewCache(cache.NewMemoryStore(ctx))
+	c := cache.NewMemory()
 	s, err := c.RefreshAhead(ctx, "dashboard:summary", time.Minute, 10*time.Second, func() (Summary, error) {
 		return Summary{Text: "ok"}, nil
 	})

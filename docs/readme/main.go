@@ -499,7 +499,7 @@ func renderAPI(root string, funcs []*FuncDoc) string {
 	}
 
 	buf.WriteString("\n\n")
-	buf.WriteString("_Examples assume `ctx := context.Background()` and `c := cache.NewCache(cache.NewMemoryStore(ctx))` unless shown otherwise._\n\n")
+	buf.WriteString("_Examples assume `ctx := context.Background()` and `c := cache.NewMemory()` unless shown otherwise._\n\n")
 	// ---------------- Details ----------------
 	for _, group := range allGroupNames {
 		if group == driverConfigsGroup {

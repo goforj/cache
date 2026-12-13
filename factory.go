@@ -38,6 +38,19 @@ func newStoreForDriver(ctx context.Context, driver cachecore.Driver, cfg StoreCo
 	return wrapped
 }
 
+// NewMemory creates an isolated in-process cache with the default settings.
+// Use NewMemoryStoreWithConfig and NewCache to customize the store.
+// @group Constructors
+//
+// Example: in-memory cache
+//
+//	c := cache.NewMemory()
+//	fmt.Println(c.Driver())
+//	// memory
+func NewMemory() *Cache {
+	return NewCache(NewMemoryStore(context.Background()))
+}
+
 // NewMemoryStore is a convenience for an in-process store using defaults.
 // @group Constructors
 //

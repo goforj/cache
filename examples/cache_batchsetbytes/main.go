@@ -14,7 +14,7 @@ func main() {
 
 	// Example: batch set keys
 	ctx := context.Background()
-	c := cache.NewCache(cache.NewMemoryStore(ctx))
+	c := cache.NewMemory()
 	err := c.BatchSetBytes(ctx, map[string][]byte{
 		"a": []byte("1"),
 		"b": []byte("2"),

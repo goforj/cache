@@ -12,6 +12,6 @@ func main() {
 
 	// Example: delete many keys
 	ctx := context.Background()
-	c := cache.NewCache(cache.NewMemoryStore(ctx))
+	c := cache.NewMemory()
 	fmt.Println(c.DeleteMany(ctx, "a", "b") == nil) // true
 }

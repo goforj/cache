@@ -13,8 +13,7 @@ import (
 func main() {
 	ctx := context.Background()
 
-	// Create an in-memory cache store.
-	c := cache.NewCache(cache.NewMemoryStore(ctx))
+	c := cache.NewMemory()
 	const key = "stock:desk-lamp"
 
 	// Cache the stock count for one minute.

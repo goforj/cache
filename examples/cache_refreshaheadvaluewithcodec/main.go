@@ -13,7 +13,7 @@ func main() {
 
 	// Example: refresh ahead with a custom codec
 	ctx := context.Background()
-	c := cache.NewCache(cache.NewMemoryStore(ctx))
+	c := cache.NewMemory()
 	codec := cache.ValueCodec[string]{
 		Encode: func(value string) ([]byte, error) { return []byte(value), nil },
 		Decode: func(body []byte) (string, error) { return string(body), nil },

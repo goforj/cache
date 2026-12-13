@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"goforj.dev/cache"
 )
@@ -11,7 +10,6 @@ func main() {
 	// Store returns the underlying store implementation.
 
 	// Example: access store
-	ctx := context.Background()
-	c := cache.NewCache(cache.NewMemoryStore(ctx))
+	c := cache.NewMemory()
 	fmt.Println(c.Store().Driver()) // memory
 }

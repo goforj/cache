@@ -14,7 +14,7 @@ func main() {
 
 	// Example: attach observer
 	ctx := context.Background()
-	c := cache.NewCache(cache.NewMemoryStore(ctx))
+	c := cache.NewMemory()
 	c = c.WithObserver(cache.ObserverFunc(func(ctx context.Context, event cache.CacheOpEvent) {
 		// See docs/production-guide.md for a real metrics recipe.
 		fmt.Println(event.Operation, event.Driver, event.Hit, event.Err == nil)

@@ -16,7 +16,7 @@
 <!-- goforj:release-badges:end -->
     <a href="https://codecov.io/gh/goforj/cache"><img src="https://codecov.io/gh/goforj/cache/graph/badge.svg" alt="Codecov"></a>
 <!-- test-count:embed:start -->
-    <img src="https://img.shields.io/badge/unit_tests-447-brightgreen" alt="Unit tests (passing count)">
+    <img src="https://img.shields.io/badge/unit_tests-453-brightgreen" alt="Unit tests (passing count)">
     <img src="https://img.shields.io/badge/local_integration_tests-109-blue" alt="Local integration tests (passing count)">
 <!-- test-count:embed:end -->
 
@@ -48,29 +48,30 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"strconv"
 	"time"
 
 	"goforj.dev/cache"
 )
 
-// main loads and caches a price in cents.
+// main shows that a second lookup reuses the first price.
 func main() {
 	ctx := context.Background()
-
-	// Create an in-memory cache store.
-	c := cache.NewCache(cache.NewMemoryStore(ctx))
-
-	// Load the price on a cache miss and keep it for one minute.
-	price, err := c.Remember(ctx, "product:42:price", time.Minute, func() (int, error) {
-		return strconv.Atoi("4900")
-	})
-	if err != nil {
-		log.Fatal(err)
+	c := cache.NewMemory()
+	loads := 0
+	loadPrice := func() (int, error) {
+		loads++
+		return 4900, nil
 	}
 
-	fmt.Printf("Desk lamp costs %d cents\n", price)
-	// Desk lamp costs 4900 cents
+	for range 2 {
+		price, err := c.Remember(ctx, "product:42:price", time.Minute, loadPrice)
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Printf("Price: %d cents, loads: %d\n", price, loads)
+		// Price: 4900 cents, loads: 1
+		// Price: 4900 cents, loads: 1
+	}
 }
 ```
 
@@ -96,8 +97,7 @@ import (
 func main() {
 	ctx := context.Background()
 
-	// Create an in-memory cache store.
-	c := cache.NewCache(cache.NewMemoryStore(ctx))
+	c := cache.NewMemory()
 	const key = "stock:desk-lamp"
 
 	// Cache the stock count for one minute.
@@ -354,7 +354,7 @@ Pass context directly to operations such as `c.Get[int](ctx, key)` and `c.Delete
 
 | Group | Functions |
 |------:|:-----------|
-| **Constructors** | [NewFileStore](#newfilestore) · [NewFileStoreWithConfig](#newfilestorewithconfig) · [NewMemoryStore](#newmemorystore) · [NewMemoryStoreWithConfig](#newmemorystorewithconfig) · [NewNullStore](#newnullstore) · [NewNullStoreWithConfig](#newnullstorewithconfig) |
+| **Constructors** | [NewFileStore](#newfilestore) · [NewFileStoreWithConfig](#newfilestorewithconfig) · [NewMemory](#newmemory) · [NewMemoryStore](#newmemorystore) · [NewMemoryStoreWithConfig](#newmemorystorewithconfig) · [NewNullStore](#newnullstore) · [NewNullStoreWithConfig](#newnullstorewithconfig) |
 | **Core** | [Driver](#cache-driver) · [Inspector](#cache-inspector) · [NewCache](#newcache) · [NewCacheWithTTL](#newcachewithttl) · [Ready](#cache-ready) · [Store](#cache-store) |
 | **Driver Configs** | [Shared BaseConfig](#driver-configs-shared-baseconfig) · [DynamoDB Config](#driver-config-dynamocache) · [Memcached Config](#driver-config-memcachedcache) · [MySQL Config](#driver-config-mysqlcache) · [NATS Config](#driver-config-natscache) · [Postgres Config](#driver-config-postgrescache) · [Redis Config](#driver-config-rediscache) · [SQL Core Config](#driver-config-sqlcore) · [SQLite Config](#driver-config-sqlitecache) |
 | **Invalidation** | [Cache.Pull](#cache-pull) · [Delete](#cache-delete) · [DeleteMany](#cache-deletemany) · [Flush](#cache-flush) · [PullBytes](#cache-pullbytes) |
@@ -369,7 +369,7 @@ Pass context directly to operations such as `c.Get[int](ctx, key)` and `c.Delete
 | **Writes** | [Add](#cache-add) · [BatchSetBytes](#cache-batchsetbytes) · [Cache.Set](#cache-set) · [Cache.SetJSON](#cache-setjson) · [Decrement](#cache-decrement) · [Increment](#cache-increment) · [SetBytes](#cache-setbytes) · [SetString](#cache-setstring) |
 
 
-_Examples assume `ctx := context.Background()` and `c := cache.NewCache(cache.NewMemoryStore(ctx))` unless shown otherwise._
+_Examples assume `ctx := context.Background()` and `c := cache.NewMemory()` unless shown otherwise._
 
 ## Constructors
 
@@ -398,6 +398,17 @@ store := cache.NewFileStoreWithConfig(ctx, cache.StoreConfig{
 	FileDir: "/tmp/my-cache",
 })
 fmt.Println(store.Driver()) // file
+```
+
+### <a id="newmemory"></a>NewMemory
+
+NewMemory creates an isolated in-process cache with the default settings.
+Use NewMemoryStoreWithConfig and NewCache to customize the store.
+
+```go
+c := cache.NewMemory()
+fmt.Println(c.Driver())
+// memory
 ```
 
 ### <a id="newmemorystore"></a>NewMemoryStore
@@ -462,8 +473,7 @@ Driver reports the underlying store driver.
 Inspector returns the optional browsing interface for the underlying store.
 
 ```go
-ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 inspector, ok := c.Inspector()
 fmt.Println(ok, inspector.Capabilities().CanList) // true true
 ```
@@ -498,7 +508,7 @@ Ready checks whether the underlying store is ready to serve requests.
 
 ```go
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 fmt.Println(c.Ready(ctx) == nil) // true
 ```
 
@@ -507,8 +517,7 @@ fmt.Println(c.Ready(ctx) == nil) // true
 Store returns the underlying store implementation.
 
 ```go
-ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 fmt.Println(c.Store().Driver()) // memory
 ```
 
@@ -698,7 +707,7 @@ Pull reads a typed JSON value and then deletes its key. The operations are separ
 ```go
 type Token struct { Value string `json:"value"` }
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 _ = c.Set(ctx, "preview:banner:42", Token{Value: "abc"}, time.Minute)
 tok, ok, err := c.Pull[Token](ctx, "preview:banner:42")
 fmt.Println(err == nil, ok, tok.Value) // true true abc
@@ -710,7 +719,7 @@ Delete removes a single key.
 
 ```go
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 _ = c.SetBytes(ctx, "a", []byte("1"), time.Minute)
 fmt.Println(c.Delete(ctx, "a") == nil) // true
 ```
@@ -721,7 +730,7 @@ DeleteMany removes multiple keys.
 
 ```go
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 fmt.Println(c.DeleteMany(ctx, "a", "b") == nil) // true
 ```
 
@@ -731,7 +740,7 @@ Flush clears all keys for this store scope.
 
 ```go
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 _ = c.SetBytes(ctx, "a", []byte("1"), time.Minute)
 fmt.Println(c.Flush(ctx) == nil) // true
 ```
@@ -748,7 +757,7 @@ Concurrent readers can receive the same value.
 
 ```go
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 _ = c.SetString(ctx, "preview:banner:42", "abc", time.Minute)
 body, ok, _ := c.PullBytes(ctx, "preview:banner:42")
 fmt.Println(ok, string(body)) // true abc
@@ -762,7 +771,7 @@ Acquire attempts to acquire the lock once (non-blocking).
 
 ```go
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 lock := c.NewLockHandle("job:sync", 10*time.Second)
 locked, err := lock.Acquire(ctx)
 fmt.Println(err == nil, locked) // true true
@@ -776,7 +785,7 @@ retryInterval <= 0 falls back to the cache default lock retry interval.
 
 ```go
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 lock := c.NewLockHandle("job:sync", 10*time.Second)
 locked, err := lock.Block(ctx, 500*time.Millisecond, 25*time.Millisecond, func() error {
 	// do protected work
@@ -791,7 +800,7 @@ Lock waits until this Cache instance and the backend can begin a lock lifecycle 
 
 ```go
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 locked, err := c.Lock(ctx, "job:sync", 10*time.Second, time.Second)
 fmt.Println(err == nil, locked) // true true
 if locked {
@@ -805,7 +814,7 @@ Get acquires the lock once, runs fn if acquired, then releases automatically.
 
 ```go
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 lock := c.NewLockHandle("job:sync", 10*time.Second)
 locked, err := lock.Get(ctx, func() error {
 	// do protected work
@@ -820,7 +829,7 @@ NewLockHandle creates a reusable lock handle for a key/ttl pair.
 
 ```go
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 lock := c.NewLockHandle("job:sync", 10*time.Second)
 locked, err := lock.Acquire(ctx)
 fmt.Println(err == nil, locked) // true true
@@ -838,7 +847,7 @@ successful release.
 
 ```go
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 lock := c.NewLockHandle("job:sync", 10*time.Second)
 locked, _ := lock.Acquire(ctx)
 if locked {
@@ -852,7 +861,7 @@ TryLock acquires a short-lived lock key when this Cache instance has no active l
 
 ```go
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 locked, _ := c.TryLock(ctx, "job:sync", 10*time.Second)
 fmt.Println(locked) // true
 if locked {
@@ -866,7 +875,7 @@ Unlock closes this Cache instance's lifecycle and releases the key only while it
 
 ```go
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 locked, _ := c.TryLock(ctx, "job:sync", 10*time.Second)
 if locked {
 	_ = c.Unlock(ctx, "job:sync")
@@ -916,7 +925,7 @@ before c is used concurrently. The observer must be safe for concurrent callback
 
 ```go
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 c = c.WithObserver(cache.ObserverFunc(func(ctx context.Context, event cache.CacheOpEvent) {
 	// See docs/production-guide.md for a real metrics recipe.
 	fmt.Println(event.Operation, event.Driver, event.Hit, event.Err == nil)
@@ -935,7 +944,7 @@ RateLimit increments a fixed-window counter and returns allowance metadata.
 
 ```go
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 res, err := c.RateLimit(ctx, "rl:api:ip:1.2.3.4", 100, time.Minute)
 fmt.Println(err == nil, res.Allowed, res.Count, res.Remaining, !res.ResetAt.IsZero())
 // true true 1 99 true
@@ -950,7 +959,7 @@ Remember is the ergonomic, typed remember helper using JSON encoding by default.
 ```go
 type Profile struct { Name string `json:"name"` }
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 profile, err := c.Remember(ctx, "profile:42", time.Minute, func() (Profile, error) {
 	return Profile{Name: "Ada"}, nil
 })
@@ -964,7 +973,7 @@ RememberStale returns a typed value with stale fallback semantics using JSON enc
 ```go
 type Profile struct { Name string `json:"name"` }
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 profile, usedStale, err := c.RememberStale(ctx, "profile:42", time.Minute, 10*time.Minute, func() (Profile, error) {
 	return Profile{Name: "Ada"}, nil
 })
@@ -983,7 +992,7 @@ Concurrent misses can each run the callback.
 
 ```go
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 data, err := c.RememberBytes(ctx, "dashboard:summary", time.Minute, func() ([]byte, error) {
 	return []byte("payload"), nil
 })
@@ -1003,7 +1012,7 @@ The returned bool is true when a stale fallback was used.
 
 ```go
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 body, usedStale, err := c.RememberStaleBytes(ctx, "profile:42", time.Minute, 10*time.Minute, func() ([]byte, error) {
 	return []byte(`{"name":"Ada"}`), nil
 })
@@ -1019,7 +1028,7 @@ Missing keys are omitted from the returned map. Reads run individually.
 
 ```go
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 _ = c.SetBytes(ctx, "a", []byte("1"), time.Minute)
 _ = c.SetBytes(ctx, "b", []byte("2"), time.Minute)
 values, err := c.BatchGetBytes(ctx, "a", "b", "missing")
@@ -1033,7 +1042,7 @@ Get returns a typed value for key using the default codec (JSON) when present.
 ```go
 type Profile struct { Name string `json:"name"` }
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 _ = c.Set(ctx, "profile:42", Profile{Name: "Ada"}, time.Minute)
 _ = c.Set(ctx, "settings:mode", "dark", time.Minute)
 profile, ok, err := c.Get[Profile](ctx, "profile:42")
@@ -1048,7 +1057,7 @@ GetJSON decodes a JSON value into T when key exists.
 ```go
 type Profile struct { Name string `json:"name"` }
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 _ = c.SetJSON(ctx, "profile:42", Profile{Name: "Ada"}, time.Minute)
 profile, ok, err := c.GetJSON[Profile](ctx, "profile:42")
 fmt.Println(err == nil, ok, profile.Name) // true true Ada
@@ -1065,8 +1074,7 @@ GetBytes returns raw bytes for key when present.
 
 ```go
 ctx := context.Background()
-s := cache.NewMemoryStore(ctx)
-c := cache.NewCache(s)
+c := cache.NewMemory()
 _ = c.SetBytes(ctx, "user:42", []byte("Ada"), 0)
 value, ok, _ := c.GetBytes(ctx, "user:42")
 fmt.Println(ok, string(value)) // true Ada
@@ -1083,7 +1091,7 @@ GetString returns a UTF-8 string value for key when present.
 
 ```go
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 _ = c.SetString(ctx, "user:42:name", "Ada", 0)
 name, ok, _ := c.GetString(ctx, "user:42:name")
 fmt.Println(ok, name) // true Ada
@@ -1095,7 +1103,7 @@ ListPage lists cache entries from an inspector-capable store.
 
 ```go
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 _ = c.SetString(ctx, "profile:1", "Ada", time.Minute)
 _ = c.SetString(ctx, "profile:2", "Grace", time.Minute)
 page, _ := cache.ListPage(ctx, c, cachecore.ListPageOptions{
@@ -1114,7 +1122,7 @@ RefreshAhead returns a typed value and refreshes asynchronously when near expiry
 ```go
 type Summary struct { Text string `json:"text"` }
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 s, err := c.RefreshAhead(ctx, "dashboard:summary", time.Minute, 10*time.Second, func() (Summary, error) {
 	return Summary{Text: "ok"}, nil
 })
@@ -1127,7 +1135,7 @@ RefreshAheadValueWithCodec allows custom encoding/decoding for typed refresh-ahe
 
 ```go
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 codec := cache.ValueCodec[string]{
 	Encode: func(value string) ([]byte, error) { return []byte(value), nil },
 	Decode: func(body []byte) (string, error) { return string(body), nil },
@@ -1151,7 +1159,7 @@ On miss, it computes and stores synchronously.
 
 ```go
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 body, err := c.RefreshAheadBytes(ctx, "dashboard:summary", time.Minute, 10*time.Second, func() ([]byte, error) {
 	return []byte("payload"), nil
 })
@@ -1263,7 +1271,7 @@ Add writes value only when key is not already present.
 
 ```go
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 created, _ := c.Add(ctx, "boot:seeded", []byte("1"), time.Hour)
 fmt.Println(created) // true
 ```
@@ -1275,7 +1283,7 @@ A write failure can leave an arbitrary subset of keys updated.
 
 ```go
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 err := c.BatchSetBytes(ctx, map[string][]byte{
 	"a": []byte("1"),
 	"b": []byte("2"),
@@ -1290,7 +1298,7 @@ Set encodes value with the default codec (JSON) and writes it to key.
 ```go
 type Settings struct { Enabled bool `json:"enabled"` }
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 err := c.Set(ctx, "settings:alerts", Settings{Enabled: true}, time.Minute)
 err2 := c.Set(ctx, "settings:mode", "dark", time.Minute)
 fmt.Println(err == nil, err2 == nil) // true true
@@ -1303,7 +1311,7 @@ SetJSON encodes value as JSON and writes it to key.
 ```go
 type Settings struct { Enabled bool `json:"enabled"` }
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 err := c.SetJSON(ctx, "settings:alerts", Settings{Enabled: true}, time.Minute)
 fmt.Println(err == nil) // true
 ```
@@ -1314,7 +1322,7 @@ Decrement decrements a numeric value and returns the result.
 
 ```go
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 val, _ := c.Decrement(ctx, "rate:login:42", 1, time.Minute)
 fmt.Println(val) // -1
 ```
@@ -1325,7 +1333,7 @@ Increment increments a numeric value and returns the result.
 
 ```go
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 val, _ := c.Increment(ctx, "rate:login:42", 1, time.Minute)
 fmt.Println(val) // 1
 ```
@@ -1341,7 +1349,7 @@ SetBytes writes raw bytes to key.
 
 ```go
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 fmt.Println(c.SetBytes(ctx, "token", []byte("abc"), time.Minute) == nil) // true
 ```
 
@@ -1356,7 +1364,7 @@ SetString writes a string value to key.
 
 ```go
 ctx := context.Background()
-c := cache.NewCache(cache.NewMemoryStore(ctx))
+c := cache.NewMemory()
 fmt.Println(c.SetString(ctx, "user:42:name", "Ada", time.Minute) == nil) // true
 ```
 <!-- api:embed:end -->

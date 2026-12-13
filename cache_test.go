@@ -1712,3 +1712,25 @@ func TestRememberStaleValueWithCodecErrors(t *testing.T) {
 		t.Fatalf("expected decode error, got %v", err)
 	}
 }
+
+// TestNewMemory verifies that each cache owns its entries and reuses successful loads.
+func TestNewMemory(t *testing.T) {
+	ctx := t.Context()
+	c := NewMemory()
+	calls := 0
+	for range 2 {
+		got, err := c.Remember(ctx, "price", time.Minute, func() (int, error) {
+			calls++
+			return 42, nil
+		})
+		if err != nil || got != 42 {
+			t.Fatal(got, err)
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("loaded %d times", calls)
+	}
+	if _, found, err := NewMemory().Get[int](ctx, "price"); err != nil || found {
+		t.Fatal(found, err)
+	}
+}

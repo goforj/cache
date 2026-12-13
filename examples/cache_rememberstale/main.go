@@ -16,7 +16,7 @@ func main() {
 		Name string `json:"name"`
 	}
 	ctx := context.Background()
-	c := cache.NewCache(cache.NewMemoryStore(ctx))
+	c := cache.NewMemory()
 	profile, usedStale, err := c.RememberStale(ctx, "profile:42", time.Minute, 10*time.Minute, func() (Profile, error) {
 		return Profile{Name: "Ada"}, nil
 	})

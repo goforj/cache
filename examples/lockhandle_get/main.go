@@ -13,7 +13,7 @@ func main() {
 
 	// Example: acquire once and auto-release
 	ctx := context.Background()
-	c := cache.NewCache(cache.NewMemoryStore(ctx))
+	c := cache.NewMemory()
 	lock := c.NewLockHandle("job:sync", 10*time.Second)
 	locked, err := lock.Get(ctx, func() error {
 		// do protected work
