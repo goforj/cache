@@ -525,3 +525,73 @@ func TestDynamoIncrementGetError(t *testing.T) {
 		t.Fatalf("expected get error")
 	}
 }
+
+// partialWriter simulates throttling the final delete in a batch.
+type partialWriter struct {
+	*dynStub
+	attempts []int
+	always   bool
+	cancel   context.CancelFunc
+}
+
+// BatchWriteItem rejects the final key until the next attempt or cancellation.
+func (w *partialWriter) BatchWriteItem(ctx context.Context, in *dynamodb.BatchWriteItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.BatchWriteItemOutput, error) {
+	writes := in.RequestItems["tbl"]
+	w.attempts = append(w.attempts, len(writes))
+	if w.cancel != nil {
+		w.cancel()
+	}
+	if len(w.attempts) > 1 && !w.always {
+		return w.dynStub.BatchWriteItem(ctx, in)
+	}
+	last := len(writes) - 1
+	if last > 0 {
+		_, err := w.dynStub.BatchWriteItem(ctx, &dynamodb.BatchWriteItemInput{RequestItems: map[string][]types.WriteRequest{"tbl": writes[:last]}})
+		if err != nil {
+			return nil, err
+		}
+	}
+	return &dynamodb.BatchWriteItemOutput{UnprocessedItems: map[string][]types.WriteRequest{"tbl": writes[last:]}}, nil
+}
+
+// TestScopedDeletes checks namespace isolation and retries only outstanding deletes.
+func TestScopedDeletes(t *testing.T) {
+	stub := &partialWriter{dynStub: newDynStub()}
+	s := &dynamoStore{client: stub, table: "tbl", prefix: "one"}
+	other := &dynamoStore{client: stub, table: "tbl", prefix: "two"}
+	for _, db := range []*dynamoStore{s, other} {
+		for _, k := range []string{"a", "b"} {
+			if err := db.Set(t.Context(), k, []byte("x"), time.Hour); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	page, err := s.ListPage(t.Context(), cachecore.ListPageOptions{})
+	if err != nil || len(page.Entries) != 2 {
+		t.Fatal(page, err)
+	}
+	if err := s.DeleteMany(t.Context(), "a", "a", "b"); err != nil || fmt.Sprint(stub.attempts) != "[2 1]" {
+		t.Fatal(err, stub.attempts)
+	}
+	if err := s.Flush(t.Context()); err != nil || len(stub.attempts) != 2 {
+		t.Fatal(err, stub.attempts)
+	}
+	if _, ok, err := other.Get(t.Context(), "b"); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+}
+
+// TestDeleteRetryLimit ensures throttling never reports a successful deletion.
+func TestDeleteRetryLimit(t *testing.T) {
+	stub := &partialWriter{dynStub: newDynStub(), always: true}
+	s := &dynamoStore{client: stub, table: "tbl"}
+	if err := s.DeleteMany(t.Context(), "a"); err == nil || len(stub.attempts) != 6 {
+		t.Fatal(err, stub.attempts)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	stub.cancel = cancel
+	if err := s.DeleteMany(ctx, "a"); !errors.Is(err, context.Canceled) || len(stub.attempts) != 7 {
+		t.Fatal(err, stub.attempts)
+	}
+}

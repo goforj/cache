@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -345,22 +346,19 @@ func (s *fileStore) ListPage(_ context.Context, opts cachecore.ListPageOptions) 
 		if dirEntry.IsDir() || !isFileStoreRecord(dirEntry.Name()) {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(s.dir, dirEntry.Name()))
+		path := filepath.Join(s.dir, dirEntry.Name())
+		key, expiresAtValue, size, err := fileMetadata(path)
 		if err != nil {
 			if errors.Is(err, os.ErrNotExist) {
 				continue
 			}
 			return cachecore.ListPageResult{}, err
 		}
-		key, expiresAtValue, value, err := decodeFileRecord(data)
-		if err != nil {
-			continue
-		}
 		if key == "" {
 			continue
 		}
 		if expiresAtValue > 0 && time.Now().UnixNano() >= expiresAtValue {
-			_ = os.Remove(filepath.Join(s.dir, dirEntry.Name()))
+			_ = os.Remove(path)
 			continue
 		}
 		var expiresAt *int64
@@ -370,7 +368,7 @@ func (s *fileStore) ListPage(_ context.Context, opts cachecore.ListPageOptions) 
 		}
 		entries = append(entries, cachecore.CacheEntry{
 			Key:       key,
-			SizeBytes: len(value),
+			SizeBytes: size,
 			ExpiresAt: expiresAt,
 		})
 	}
@@ -416,4 +414,41 @@ func decodeFileRecord(data []byte) (string, int64, []byte, error) {
 		return "", 0, nil, err
 	}
 	return rec.Key, rec.ExpiresAt, rec.Value, nil
+}
+
+// fileMetadata reads short V2 keys in one pass and measures the value on the same open file.
+// Legacy and unusually long records retain the normal decoder's compatibility rules.
+func fileMetadata(path string) (string, int64, int, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", 0, 0, err
+	}
+	defer f.Close()
+	var buf [256]byte
+	n, err := io.ReadFull(f, buf[:])
+	if err != nil && err != io.ErrUnexpectedEOF && err != io.EOF {
+		return "", 0, 0, err
+	}
+	if n == len(buf) && bytes.Equal(buf[:4], fileRecordMagicV2) {
+		end := 16 + int64(binary.BigEndian.Uint32(buf[12:16]))
+		if end <= int64(n) {
+			info, err := f.Stat()
+			if err != nil {
+				return "", 0, 0, err
+			}
+			return string(buf[16:end]), int64(binary.BigEndian.Uint64(buf[4:12])), int(info.Size() - end), nil
+		}
+	}
+	data := buf[:n]
+	if n == len(buf) {
+		data, err = io.ReadAll(io.MultiReader(bytes.NewReader(data), f))
+		if err != nil {
+			return "", 0, 0, err
+		}
+	}
+	key, expiry, value, err := decodeFileRecord(data)
+	if err != nil {
+		return "", 0, 0, nil
+	}
+	return key, expiry, len(value), nil
 }

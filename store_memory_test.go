@@ -5,6 +5,8 @@ import (
 	"math"
 	"testing"
 	"time"
+
+	"goforj.dev/cache/cachecore"
 )
 
 // TestMemoryStoreSetGetDelete verifies owned bytes round-trip and are removed deterministically.
@@ -230,5 +232,29 @@ func TestMemoryStoreReadInt64Variants(t *testing.T) {
 
 	if _, ok, err := ms.readInt64("missing"); err != nil || ok {
 		t.Fatalf("expected missing key to return ok=false")
+	}
+}
+
+// TestMemoryInspectorPage checks cursor bounds after filtering and TTL hydration.
+func TestMemoryInspectorPage(t *testing.T) {
+	s := newMemoryStore(0, 0)
+	for _, key := range []string{"abc", "abc2", "def", "xabc"} {
+		if err := s.Set(t.Context(), key, []byte(key), time.Hour); err != nil {
+			t.Fatal(err)
+		}
+	}
+	inspect := s.(cachecore.Inspector)
+	opts := cachecore.ListPageOptions{Query: "abc", Limit: 1, Cursor: "2"}
+	page, err := inspect.ListPage(t.Context(), opts)
+	if err != nil || page.HasMore || len(page.Entries) != 1 || page.Entries[0].Key != "xabc" || page.Entries[0].SizeBytes != 4 || page.Entries[0].ExpiresAt == nil {
+		t.Fatal(page, err)
+	}
+	opts.Cursor = "999"
+	if page, err := inspect.ListPage(t.Context(), opts); err != nil || page.HasMore || len(page.Entries) != 0 {
+		t.Fatal(page, err)
+	}
+	opts.Cursor = "-1"
+	if _, err := inspect.ListPage(t.Context(), opts); err == nil {
+		t.Fatal("accepted a negative cursor")
 	}
 }

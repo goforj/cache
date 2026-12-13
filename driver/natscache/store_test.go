@@ -281,3 +281,64 @@ func TestLockAcquireReplacesExpiredEnvelopeByRevision(t *testing.T) {
 		t.Fatalf("successful expired-lock contenders = %d, want 1", winners)
 	}
 }
+
+// listingKV counts reads to detect redundant TTL fetches.
+type listingKV struct {
+	*lockKeyValue
+	keys  []string
+	reads int
+}
+
+// Get counts each revision fetched by the inspector.
+func (k *listingKV) Get(key string) (nats.KeyValueEntry, error) {
+	k.reads++
+	return k.lockKeyValue.Get(key)
+}
+
+// ListKeys returns an independent stream for each inspection.
+func (k *listingKV) ListKeys(...nats.WatchOpt) (nats.KeyLister, error) {
+	out := make(listedKeys, len(k.keys))
+	for _, key := range k.keys {
+		out <- key
+	}
+	close(out)
+	return out, nil
+}
+
+// listedKeys keeps the inspector test independent of a running server.
+type listedKeys chan string
+
+// Keys supplies the buffered keys to the inspector.
+func (k listedKeys) Keys() <-chan string { return k }
+
+// Stop has no background producer to cancel.
+func (k listedKeys) Stop() error { return nil }
+
+// Error marks the listing complete without a transport error.
+func (k listedKeys) Error() <-chan error { ch := make(chan error); close(ch); return ch }
+
+// TestInspectorSingleRead checks filtering and metadata use the same revision.
+func TestInspectorSingleRead(t *testing.T) {
+	kv := &listingKV{lockKeyValue: &lockKeyValue{}}
+	s := &store{kv: kv, scopePrefixStr: "test."}
+	kv.keys = []string{s.cacheKey("a"), s.cacheKey("b"), "other.key"}
+	kv.value = s.encodeEnvelope([]byte("foo"), time.Hour)
+	opts := cachecore.ListPageOptions{Query: "a"}
+	page, err := s.ListPage(t.Context(), opts)
+	if err != nil || len(page.Entries) != 1 || page.Entries[0].SizeBytes != 3 || page.Entries[0].ExpiresAt == nil || kv.reads != 1 {
+		t.Fatal(page, kv.reads, err)
+	}
+	kv.getErr = nats.ErrKeyNotFound
+	if page, err := s.ListPage(t.Context(), opts); err != nil || len(page.Entries) != 0 {
+		t.Fatal(page, err)
+	}
+	kv.getErr = errors.New("offline")
+	if _, err := s.ListPage(t.Context(), opts); !errors.Is(err, kv.getErr) {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := s.ListPage(ctx, opts); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+}

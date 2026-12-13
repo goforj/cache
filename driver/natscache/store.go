@@ -114,32 +114,37 @@ func (s *store) Get(_ context.Context, key string) ([]byte, bool, error) {
 	if s.kv == nil {
 		return nil, false, errors.New("nats cache key-value unavailable")
 	}
-	cacheKey := s.cacheKey(key)
+	body, _, ok, err := s.readEntry(s.cacheKey(key))
+	return cloneBytes(body), ok, err
+}
+
+// readEntry derives bytes and expiration from the same revision for both reads and inspection.
+func (s *store) readEntry(cacheKey string) ([]byte, int64, bool, error) {
 	entry, err := s.kv.Get(cacheKey)
 	if isMiss(err) {
-		return nil, false, nil
+		return nil, 0, false, nil
 	}
 	if err != nil {
-		return nil, false, err
+		return nil, 0, false, err
 	}
 	if entry.Operation() == nats.KeyValueDelete || entry.Operation() == nats.KeyValuePurge {
-		return nil, false, nil
+		return nil, 0, false, nil
 	}
 	if s.bucketTTL {
-		return cloneBytes(entry.Value()), true, nil
+		return entry.Value(), 0, true, nil
 	}
 	env, wrapped, err := decodeEnvelope(entry.Value())
 	if err != nil {
-		return nil, false, err
+		return nil, 0, false, err
 	}
 	if wrapped {
 		if env.ExpiresAt > 0 && time.Now().UnixMilli() > env.ExpiresAt {
 			_ = s.kv.Purge(cacheKey, nats.LastRevision(entry.Revision()))
-			return nil, false, nil
+			return nil, 0, false, nil
 		}
-		return cloneBytes(env.Value), true, nil
+		return env.Value, env.ExpiresAt, true, nil
 	}
-	return cloneBytes(entry.Value()), true, nil
+	return entry.Value(), 0, true, nil
 }
 
 // Set stores an owned copy of a value using the requested or default TTL.
@@ -420,7 +425,7 @@ func (s *store) Capabilities() cachecore.InspectorCapabilities {
 }
 
 // ListPage returns a filtered, deterministic page of inspectable cache entries.
-func (s *store) ListPage(_ context.Context, opts cachecore.ListPageOptions) (cachecore.ListPageResult, error) {
+func (s *store) ListPage(ctx context.Context, opts cachecore.ListPageOptions) (cachecore.ListPageResult, error) {
 	if s.kv == nil {
 		return cachecore.ListPageResult{}, errors.New("nats cache key-value unavailable")
 	}
@@ -433,6 +438,7 @@ func (s *store) ListPage(_ context.Context, opts cachecore.ListPageOptions) (cac
 	}
 	defer func() { _ = lister.Stop() }()
 
+	filter := cachecore.ListFilterTerm(opts)
 	entries := make([]cachecore.CacheEntry, 0)
 	scopePrefix := s.scopePrefix()
 	for key := range lister.Keys() {
@@ -443,21 +449,22 @@ func (s *store) ListPage(_ context.Context, opts cachecore.ListPageOptions) (cac
 		if err != nil {
 			continue
 		}
-		body, ok, err := s.Get(context.Background(), rawKey)
-		if err != nil || !ok {
+		if !strings.Contains(rawKey, filter) {
 			continue
 		}
-		entry := cachecore.CacheEntry{
-			Key:       rawKey,
-			SizeBytes: len(body),
+		if err := ctx.Err(); err != nil {
+			return cachecore.ListPageResult{}, err
 		}
-		if !s.bucketTTL {
-			if kvEntry, err := s.kv.Get(key); err == nil {
-				if env, wrapped, err := decodeEnvelope(kvEntry.Value()); err == nil && wrapped && env.ExpiresAt > 0 {
-					exp := env.ExpiresAt
-					entry.ExpiresAt = &exp
-				}
-			}
+		body, expiry, ok, err := s.readEntry(key)
+		if err != nil {
+			return cachecore.ListPageResult{}, err
+		}
+		if !ok {
+			continue
+		}
+		entry := cachecore.CacheEntry{Key: rawKey, SizeBytes: len(body)}
+		if expiry > 0 {
+			entry.ExpiresAt = &expiry
 		}
 		entries = append(entries, entry)
 	}
@@ -466,7 +473,7 @@ func (s *store) ListPage(_ context.Context, opts cachecore.ListPageOptions) (cac
 			return cachecore.ListPageResult{}, err
 		}
 	}
-	filtered := cachecore.FilterAndSortEntries(entries, cachecore.ListFilterTerm(opts))
+	filtered := cachecore.FilterAndSortEntries(entries, "")
 	offset, err := cachecore.DecodeOffsetCursor(opts.Cursor)
 	if err != nil {
 		return cachecore.ListPageResult{}, err

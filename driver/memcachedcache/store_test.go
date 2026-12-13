@@ -231,3 +231,74 @@ func TestReadValueValidatesFraming(t *testing.T) {
 		})
 	}
 }
+
+// TestDeletePipeline holds all replies until each peer has its complete batch.
+func TestDeletePipeline(t *testing.T) {
+	original := dialMemcached
+	t.Cleanup(func() { dialMemcached = original })
+	s := New(Config{Addresses: []string{"a", "b"}}).(*store)
+	defer s.Close()
+	keys := []string{"alpha", "beta", "gamma", "delta", "epsilon", "omega"}
+	expected := map[string][]string{}
+	for _, k := range keys {
+		addr, err := s.keyAddr(s.cacheKey(k))
+		if err != nil {
+			t.Fatal(err)
+		}
+		expected[addr] = append(expected[addr], "delete app:"+k+"\r\n")
+	}
+	if len(expected) != 2 {
+		t.Fatal(expected)
+	}
+	dialMemcached = func(_ context.Context, _, addr string) (net.Conn, error) {
+		client, server := net.Pipe()
+		go func() {
+			defer server.Close()
+			r := bufio.NewReader(server)
+			for _, want := range expected[addr] {
+				line, err := r.ReadString('\n')
+				if err != nil || line != want {
+					t.Errorf("%q, want %q, error %v", line, want, err)
+					return
+				}
+			}
+			_, _ = io.WriteString(server, "DELETED\r\n"+strings.Repeat("NOT_FOUND\r\n", len(expected[addr])-1))
+		}()
+		return client, nil
+	}
+	if err := s.DeleteMany(context.Background(), keys...); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteMany(t.Context(), "a", "invalid key"); err == nil {
+		t.Fatal("accepted invalid key")
+	}
+}
+
+// TestDeletePipelineFailure checks a bad response cannot poison the next operation.
+func TestDeletePipelineFailure(t *testing.T) {
+	original := dialMemcached
+	t.Cleanup(func() { dialMemcached = original })
+	replies := []string{"ERROR\r\nDELETED\r\n", "DELETED\r\n", "NOT_FOUND\r\n"}
+	calls := 0
+	dialMemcached = func(_ context.Context, _, addr string) (net.Conn, error) {
+		client, server := net.Pipe()
+		reply := replies[calls]
+		calls++
+		go func() {
+			defer server.Close()
+			_, _ = bufio.NewReader(server).ReadString('\n')
+			_, _ = io.WriteString(server, reply)
+		}()
+		return client, nil
+	}
+	s := New(Config{}).(*store)
+	defer s.Close()
+	for range 2 {
+		if err := s.DeleteMany(t.Context(), "a", "b"); err == nil {
+			t.Fatal("expected failure")
+		}
+	}
+	if err := s.DeleteMany(t.Context(), "c"); err != nil || calls != 3 {
+		t.Fatal(err, calls)
+	}
+}

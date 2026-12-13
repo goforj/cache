@@ -21,6 +21,7 @@ type Cache struct {
 	observer    Observer
 	lockOwner   *cacheLockOwner
 	directLocks *cacheDirectLocks
+	loads       *sync.Map
 }
 
 // cacheLockOwner lazily assigns one ownership token shared by contextual Cache clones.
@@ -222,7 +223,7 @@ func (c *Cache) GetBytes(ctx context.Context, key string) ([]byte, bool, error) 
 
 // getBytes emits the single read observation shared by direct and composed helpers.
 func (c *Cache) getBytes(ctx context.Context, key string) ([]byte, bool, error) {
-	start := time.Now()
+	start := c.observationStart()
 	body, ok, err := c.store.Get(ctx, key)
 	c.observe(ctx, "get", key, ok, err, start)
 	return body, ok, err
@@ -275,7 +276,7 @@ func (c *Cache) GetString(ctx context.Context, key string) (string, bool, error)
 
 // getString adds string-level observation without bypassing the raw read contract.
 func (c *Cache) getString(ctx context.Context, key string) (string, bool, error) {
-	start := time.Now()
+	start := c.observationStart()
 	body, ok, err := c.getBytes(ctx, key)
 	if err != nil || !ok {
 		c.observe(ctx, "get_string", key, ok, err, start)
@@ -311,7 +312,7 @@ func GetJSON[T any](ctx context.Context, cache *Cache, key string) (T, bool, err
 // getJSON keeps JSON decode errors distinct from cache misses for typed callers.
 func getJSON[T any](ctx context.Context, cache *Cache, key string) (T, bool, error) {
 	var zero T
-	start := time.Now()
+	start := cache.observationStart()
 	body, ok, err := cache.getBytes(ctx, key)
 	if err != nil || !ok {
 		cache.observe(ctx, "get_json", key, ok, err, start)
@@ -378,7 +379,7 @@ func (c *Cache) SetBytes(ctx context.Context, key string, value []byte, ttl time
 
 // setBytes applies the default TTL before emitting the shared write observation.
 func (c *Cache) setBytes(ctx context.Context, key string, value []byte, ttl time.Duration) error {
-	start := time.Now()
+	start := c.observationStart()
 	err := c.store.Set(ctx, key, value, c.resolveTTL(ttl))
 	c.observe(ctx, "set", key, false, err, start)
 	return err
@@ -440,7 +441,7 @@ func (c *Cache) refreshAheadBytes(ctx context.Context, key string, ttl, refreshA
 	if refreshAhead <= 0 {
 		return nil, errors.New("cache refresh ahead requires refreshAhead > 0")
 	}
-	start := time.Now()
+	start := c.observationStart()
 	body, ok, err := c.getBytes(ctx, key)
 	if err != nil {
 		c.observe(ctx, "refresh_ahead", key, false, err, start)
@@ -617,7 +618,7 @@ func (c *Cache) SetString(ctx context.Context, key string, value string, ttl tim
 
 // setString adds string-level observation while retaining raw write semantics.
 func (c *Cache) setString(ctx context.Context, key string, value string, ttl time.Duration) error {
-	start := time.Now()
+	start := c.observationStart()
 	err := c.setBytes(ctx, key, []byte(value), ttl)
 	c.observe(ctx, "set_string", key, false, err, start)
 	return err
@@ -646,7 +647,7 @@ func SetJSON[T any](ctx context.Context, cache *Cache, key string, value T, ttl 
 
 // setJSON observes encoding failures that occur before a Store write is possible.
 func setJSON[T any](ctx context.Context, cache *Cache, key string, value T, ttl time.Duration) error {
-	start := time.Now()
+	start := cache.observationStart()
 	body, err := json.Marshal(value)
 	if err != nil {
 		cache.observe(ctx, "set_json", key, false, err, start)
@@ -703,7 +704,7 @@ func (c *Cache) Add(ctx context.Context, key string, value []byte, ttl time.Dura
 
 // add applies the default TTL and reports whether the conditional write created the key.
 func (c *Cache) add(ctx context.Context, key string, value []byte, ttl time.Duration) (bool, error) {
-	start := time.Now()
+	start := c.observationStart()
 	created, err := c.store.Add(ctx, key, value, c.resolveTTL(ttl))
 	c.observe(ctx, "add", key, created, err, start)
 	return created, err
@@ -724,7 +725,7 @@ func (c *Cache) Increment(ctx context.Context, key string, delta int64, ttl time
 
 // increment preserves backend-native atomicity while applying the facade TTL policy.
 func (c *Cache) increment(ctx context.Context, key string, delta int64, ttl time.Duration) (int64, error) {
-	start := time.Now()
+	start := c.observationStart()
 	val, err := c.store.Increment(ctx, key, delta, c.resolveTTL(ttl))
 	c.observe(ctx, "increment", key, err == nil, err, start)
 	return val, err
@@ -745,7 +746,7 @@ func (c *Cache) Decrement(ctx context.Context, key string, delta int64, ttl time
 
 // decrement preserves backend-native atomicity while applying the facade TTL policy.
 func (c *Cache) decrement(ctx context.Context, key string, delta int64, ttl time.Duration) (int64, error) {
-	start := time.Now()
+	start := c.observationStart()
 	val, err := c.store.Decrement(ctx, key, delta, c.resolveTTL(ttl))
 	c.observe(ctx, "decrement", key, err == nil, err, start)
 	return val, err
@@ -820,7 +821,7 @@ func (c *Cache) tryLock(ctx context.Context, key string, ttl time.Duration) (boo
 		return c.tryLockOwned(ctx, key, owner, ttl)
 	}
 	if !c.directLocks.beginAcquire(key) {
-		c.observe(ctx, "try_lock", key, false, nil, time.Now())
+		c.observe(ctx, "try_lock", key, false, nil, c.observationStart())
 		return false, nil
 	}
 	locked, err := c.tryLockOwned(ctx, key, owner, ttl)
@@ -833,7 +834,7 @@ func (c *Cache) tryLockOwned(ctx context.Context, key string, owner []byte, ttl 
 	if ttl <= 0 {
 		return false, errors.New("cache try lock requires ttl > 0")
 	}
-	start := time.Now()
+	start := c.observationStart()
 	var created bool
 	var err error
 	if store, ok := c.store.(lockStore); ok {
@@ -869,7 +870,7 @@ func (c *Cache) Lock(ctx context.Context, key string, ttl, timeout time.Duration
 
 // lock retries conditional acquisition until success or context cancellation.
 func (c *Cache) lock(ctx context.Context, key string, ttl, retryInterval time.Duration) (bool, error) {
-	start := time.Now()
+	start := c.observationStart()
 	owner, err := c.lockOwnerToken()
 	if err != nil {
 		return false, err
@@ -896,7 +897,7 @@ func (c *Cache) lock(ctx context.Context, key string, ttl, retryInterval time.Du
 
 // lockOwned retries acquisition while preserving one owner identity across attempts.
 func (c *Cache) lockOwned(ctx context.Context, key string, owner []byte, ttl, retryInterval time.Duration) (bool, error) {
-	return c.lockOwnedSince(ctx, key, owner, ttl, retryInterval, time.Now())
+	return c.lockOwnedSince(ctx, key, owner, ttl, retryInterval, c.observationStart())
 }
 
 // lockOwnedSince includes any local lifecycle wait in the final lock observation duration.
@@ -949,7 +950,7 @@ func (c *Cache) unlock(ctx context.Context, key string) error {
 		return c.unlockOwned(ctx, key, owner)
 	}
 	if !c.directLocks.beginRelease(key) {
-		c.observe(ctx, "unlock", key, false, nil, time.Now())
+		c.observe(ctx, "unlock", key, false, nil, c.observationStart())
 		return nil
 	}
 	owner, err := c.lockOwnerToken()
@@ -969,7 +970,7 @@ func (c *Cache) usesDirectLockLifecycle() bool {
 
 // unlockOwned releases only the lock that still contains owner on capable stores.
 func (c *Cache) unlockOwned(ctx context.Context, key string, owner []byte) error {
-	start := time.Now()
+	start := c.observationStart()
 	released := false
 	var err error
 	if store, ok := c.store.(lockStore); ok {
@@ -1024,7 +1025,7 @@ func (c *Cache) PullBytes(ctx context.Context, key string) ([]byte, bool, error)
 
 // pullBytes deletes only after a successful hit so misses and read failures remain non-destructive.
 func (c *Cache) pullBytes(ctx context.Context, key string) ([]byte, bool, error) {
-	start := time.Now()
+	start := c.observationStart()
 	body, ok, err := c.getBytes(ctx, key)
 	if err != nil || !ok {
 		c.observe(ctx, "pull", key, ok, err, start)
@@ -1089,7 +1090,7 @@ func (c *Cache) Delete(ctx context.Context, key string) error {
 
 // delete emits the single invalidation observation shared by direct and composed helpers.
 func (c *Cache) delete(ctx context.Context, key string) error {
-	start := time.Now()
+	start := c.observationStart()
 	err := c.store.Delete(ctx, key)
 	c.observe(ctx, "delete", key, err == nil, err, start)
 	return err
@@ -1109,7 +1110,7 @@ func (c *Cache) DeleteMany(ctx context.Context, keys ...string) error {
 
 // deleteMany emits one logical event per requested key while using the backend batch operation once.
 func (c *Cache) deleteMany(ctx context.Context, keys ...string) error {
-	start := time.Now()
+	start := c.observationStart()
 	err := c.store.DeleteMany(ctx, keys...)
 	for _, key := range keys {
 		c.observe(ctx, "delete_many", key, err == nil, err, start)
@@ -1132,10 +1133,30 @@ func (c *Cache) Flush(ctx context.Context) error {
 
 // flush observes scoped invalidation without inventing a synthetic cache key.
 func (c *Cache) flush(ctx context.Context) error {
-	start := time.Now()
+	start := c.observationStart()
 	err := c.store.Flush(ctx)
 	c.observe(ctx, "flush", "", err == nil, err, start)
 	return err
+}
+
+// WithCoalescing returns a copy that shares concurrent Remember misses within this process.
+// Reuse the returned cache. The first caller supplies the loader, context and TTL.
+// Other callers can cancel their own wait. Use the same codec for a key and never
+// request the same key recursively from its loader. Stale loads form a separate group.
+// @group Read Through
+//
+// Example: share concurrent cache misses
+//
+//	c := cache.NewMemory().WithCoalescing()
+//	name, err := c.Remember[string](context.Background(), "user:42", time.Minute, func() (string, error) {
+//		return "Ada", nil
+//	})
+//	fmt.Println(name, err)
+//	// Ada <nil>
+func (c *Cache) WithCoalescing() *Cache {
+	clone := *c
+	clone.loads = new(sync.Map)
+	return &clone
 }
 
 // RememberBytes returns a cached value or computes and stores it on a miss.
@@ -1189,8 +1210,7 @@ func (c *Cache) RememberStaleBytes(ctx context.Context, key string, ttl, staleTT
 
 // rememberStaleBytes keeps stale fallback reads behind loader failure so fresh misses do not mask upstream success.
 func (c *Cache) rememberStaleBytes(ctx context.Context, key string, ttl, staleTTL time.Duration, fn func(context.Context) ([]byte, error)) ([]byte, bool, error) {
-	start := time.Now()
-	staleKey := key + staleSuffix
+	start := c.observationStart()
 
 	body, ok, err := c.getBytes(ctx, key)
 	if err != nil {
@@ -1207,37 +1227,14 @@ func (c *Cache) rememberStaleBytes(ctx context.Context, key string, ttl, staleTT
 		return nil, false, err
 	}
 
-	value, err := fn(ctx)
-	if err == nil {
-		if err := c.setBytes(ctx, key, value, ttl); err != nil {
-			c.observe(ctx, "remember_stale", key, false, err, start)
-			return nil, false, err
-		}
-		if staleTTL <= 0 {
-			staleTTL = ttl
-		}
-		if staleTTL > 0 {
-			_ = c.setBytes(ctx, staleKey, value, staleTTL)
-		}
-		c.observe(ctx, "remember_stale", key, true, nil, start)
-		return value, false, nil
-	}
-
-	staleBody, staleOK, staleErr := c.getBytes(ctx, staleKey)
-	if staleErr == nil && staleOK {
-		c.observe(ctx, "remember_stale", key, true, nil, start)
-		return staleBody, true, nil
-	}
-	if staleErr != nil {
-		err = errors.Join(err, staleErr)
-	}
-	c.observe(ctx, "remember_stale", key, false, err, start)
-	return nil, false, err
+	body, stale, err := c.rememberMiss(ctx, key, ttl, staleTTL, true, fn)
+	c.observe(ctx, "remember_stale", key, err == nil, err, start)
+	return body, stale, err
 }
 
 // rememberBytes implements the shared read-through sequence for byte and typed helpers.
 func (c *Cache) rememberBytes(ctx context.Context, key string, ttl time.Duration, fn func(context.Context) ([]byte, error)) ([]byte, error) {
-	start := time.Now()
+	start := c.observationStart()
 	body, ok, err := c.getBytes(ctx, key)
 	if err != nil {
 		c.observe(ctx, "remember", key, ok, err, start)
@@ -1252,17 +1249,9 @@ func (c *Cache) rememberBytes(ctx context.Context, key string, ttl time.Duration
 		c.observe(ctx, "remember", key, false, err, start)
 		return nil, err
 	}
-	body, err = fn(ctx)
-	if err != nil {
-		c.observe(ctx, "remember", key, false, err, start)
-		return nil, err
-	}
-	if err := c.setBytes(ctx, key, body, ttl); err != nil {
-		c.observe(ctx, "remember", key, false, err, start)
-		return nil, err
-	}
-	c.observe(ctx, "remember", key, true, nil, start)
-	return body, nil
+	body, _, err = c.rememberMiss(ctx, key, ttl, 0, false, fn)
+	c.observe(ctx, "remember", key, err == nil, err, start)
+	return body, err
 }
 
 // RememberStale returns a typed value with stale fallback semantics using JSON encoding by default.
@@ -1367,6 +1356,25 @@ func rememberValueWithCodecContext[T any](ctx context.Context, cache *Cache, key
 	if fn == nil {
 		return zero, errors.New("cache remember value requires a callback")
 	}
+	if cache.loads != nil {
+		var value T
+		loaded := false
+		body, _, err := cache.rememberMiss(ctx, key, ttl, 0, false, func(context.Context) ([]byte, error) {
+			v, err := fn()
+			if err != nil {
+				return nil, err
+			}
+			value, loaded = v, true
+			return codec.Encode(v)
+		})
+		if err != nil {
+			return zero, err
+		}
+		if loaded {
+			return value, nil
+		}
+		return codec.Decode(body)
+	}
 	val, err := fn()
 	if err != nil {
 		return zero, err
@@ -1421,6 +1429,14 @@ func (c *Cache) resolveTTL(ttl time.Duration) time.Duration {
 		return ttl
 	}
 	return c.defaultTTL
+}
+
+// observationStart skips the clock read for caches without an observer.
+func (c *Cache) observationStart() time.Time {
+	if c.observer == nil {
+		return time.Time{}
+	}
+	return time.Now()
 }
 
 // observe keeps the optional hook off the hot path when no observer is configured.
