@@ -5,42 +5,26 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
-	"net"
+
 	"strings"
 	"time"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/gomodule/redigo/redis"
 	"goforj.dev/cache/cachecore"
 )
 
 const (
-	defaultTTL           = 5 * time.Minute
-	defaultPrefix        = "app"
-	redisReadTimeout     = 3 * time.Second
-	redisWriteTimeout    = 3 * time.Second
-	redisMinRetryBackoff = 8 * time.Millisecond
-	redisMaxRetryBackoff = 512 * time.Millisecond
-	redisKeepAlive       = 5 * time.Minute
+	defaultTTL        = 5 * time.Minute
+	defaultPrefix     = "app"
+	redisReadTimeout  = 3 * time.Second
+	redisWriteTimeout = 3 * time.Second
+	redisKeepAlive    = 5 * time.Minute
 )
 
-// Client captures the subset of redis.Client used by the store.
+// Client provides one borrowed Redigo connection per operation. A *redis.Pool implements Client.
 type Client interface {
-	Ping(ctx context.Context) *redis.StatusCmd
-	Get(ctx context.Context, key string) *redis.StringCmd
-	Set(ctx context.Context, key string, value interface{}, expiration time.Duration) *redis.StatusCmd
-	SetNX(ctx context.Context, key string, value interface{}, expiration time.Duration) *redis.BoolCmd
-	IncrBy(ctx context.Context, key string, value int64) *redis.IntCmd
-	Expire(ctx context.Context, key string, expiration time.Duration) *redis.BoolCmd
-	Del(ctx context.Context, keys ...string) *redis.IntCmd
-	Scan(ctx context.Context, cursor uint64, match string, count int64) *redis.ScanCmd
+	GetContext(context.Context) (redis.Conn, error)
 }
-
-// lockClient captures Redis scripting without widening the configurable Client contract.
-type lockClient interface {
-	Eval(ctx context.Context, script string, keys []string, args ...interface{}) *redis.Cmd
-}
-
-var errLockScriptsRequired = errors.New("redis cache locking requires a client with Eval support")
 
 const releaseLockScript = `
 if redis.call("get", KEYS[1]) == ARGV[1] then
@@ -73,7 +57,7 @@ type store struct {
 // - Prefix: "app" when empty
 // - Addr: empty by default (no client auto-created unless Addr is set)
 // - Client: optional advanced override (takes precedence when set)
-// - Client overrides must also implement Eval to use ownership-safe locking
+// - Client accepts a caller-owned Redigo pool. Lock release requires EVAL.
 // - If neither Client nor Addr is set, operations return errors until a client is provided
 //
 // Example: explicit Redis driver config
@@ -97,7 +81,7 @@ func New(cfg Config) cachecore.Store {
 	}
 	client := cfg.Client
 	if client == nil && cfg.Addr != "" {
-		client = redis.NewClient(redisClientOptions(cfg))
+		client = newPool(cfg)
 	}
 	backend := &store{
 		client:     client,
@@ -108,40 +92,44 @@ func New(cfg Config) cachecore.Store {
 	return wrapped
 }
 
-// redisClientOptions preserves the established connection behavior when upstream defaults change.
-func redisClientOptions(cfg Config) *redis.Options {
-	options := &redis.Options{
-		Addr:            cfg.Addr,
-		Username:        cfg.Username,
-		Password:        cfg.Password,
-		DB:              cfg.DB,
-		TLSConfig:       cfg.TLSConfig,
-		ReadTimeout:     redisReadTimeout,
-		WriteTimeout:    redisWriteTimeout,
-		MinRetryBackoff: redisMinRetryBackoff,
-		MaxRetryBackoff: redisMaxRetryBackoff,
-	}
-	options.Dialer = redisDialer(options)
-	return options
+// newPool retains authentication and database selection for every new socket.
+func newPool(cfg Config) *redis.Pool {
+	return &redis.Pool{MaxIdle: 16, IdleTimeout: time.Minute, DialContext: func(ctx context.Context) (redis.Conn, error) {
+		return redis.DialContext(ctx, "tcp", cfg.Addr, redis.DialUsername(cfg.Username), redis.DialPassword(cfg.Password), redis.DialDatabase(cfg.DB), redis.DialUseTLS(cfg.TLSConfig != nil), redis.DialTLSConfig(cfg.TLSConfig), redis.DialConnectTimeout(5*time.Second), redis.DialReadTimeout(redisReadTimeout), redis.DialWriteTimeout(redisWriteTimeout), redis.DialKeepAlive(redisKeepAlive))
+	}}
 }
 
-// redisDialer retains the keepalive policy used by earlier go-redis releases.
-func redisDialer(options *redis.Options) func(context.Context, string, string) (net.Conn, error) {
-	return func(ctx context.Context, network, addr string) (net.Conn, error) {
-		dialer := redisNetworkDialer(options)
-		if options.TLSConfig == nil {
-			return dialer.DialContext(ctx, network, addr)
-		}
-		return tls.DialWithDialer(dialer, network, addr, options.TLSConfig)
+// command avoids replaying mutations after a lost response.
+func (s *store) command(ctx context.Context, cmd string, args ...any) (any, error) {
+	if s.client == nil {
+		return nil, errors.New("redis cache client unavailable")
 	}
+	c, err := s.client.GetContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer c.Close()
+	return redis.DoContext(c, ctx, cmd, args...)
 }
 
-// redisNetworkDialer keeps the pre-upgrade TCP liveness interval explicit and testable.
-func redisNetworkDialer(options *redis.Options) *net.Dialer {
-	return &net.Dialer{
-		Timeout:   options.DialTimeout,
-		KeepAlive: redisKeepAlive,
+// milliseconds preserves positive sub-millisecond expirations as the smallest Redis TTL.
+func (s *store) milliseconds(ttl time.Duration) int64 {
+	if ttl <= 0 {
+		ttl = s.defaultTTL
 	}
+	return max(1, ttl.Milliseconds())
+}
+
+// scan treats namespace punctuation literally so Flush cannot delete a neighboring prefix.
+func (s *store) scan(ctx context.Context, cursor uint64) ([]string, uint64, error) {
+	pattern := strings.NewReplacer("\\", "\\\\", "*", "\\*", "?", "\\?", "[", "\\[").Replace(s.prefix) + ":*"
+	values, err := redis.Values(s.command(ctx, "SCAN", cursor, "MATCH", pattern, "COUNT", 200))
+	if err != nil {
+		return nil, 0, err
+	}
+	var keys []string
+	_, err = redis.Scan(values, &cursor, &keys)
+	return keys, cursor, err
 }
 
 // Driver identifies the backend for diagnostics and capability-specific behavior.
@@ -151,20 +139,15 @@ func (s *store) Driver() cachecore.Driver {
 
 // Ready verifies that the backend can serve cache operations.
 func (s *store) Ready(ctx context.Context) error {
-	if s.client == nil {
-		return errors.New("redis cache client unavailable")
-	}
-	return s.client.Ping(ctx).Err()
+	_, err := s.command(ctx, "PING")
+	return err
 }
 
 // Get returns an owned copy of a stored value and distinguishes misses from failures.
 func (s *store) Get(ctx context.Context, key string) ([]byte, bool, error) {
-	if s.client == nil {
-		return nil, false, errors.New("redis cache client unavailable")
-	}
-	value, err := s.client.Get(ctx, s.cacheKey(key)).Bytes()
+	value, err := redis.Bytes(s.command(ctx, "GET", s.cacheKey(key)))
 	if err != nil {
-		if errors.Is(err, redis.Nil) {
+		if errors.Is(err, redis.ErrNil) {
 			return nil, false, nil
 		}
 		return nil, false, err
@@ -174,51 +157,24 @@ func (s *store) Get(ctx context.Context, key string) ([]byte, bool, error) {
 
 // Set stores an owned copy of a value using the requested or default TTL.
 func (s *store) Set(ctx context.Context, key string, value []byte, ttl time.Duration) error {
-	if s.client == nil {
-		return errors.New("redis cache client unavailable")
-	}
-	if ttl <= 0 {
-		ttl = s.defaultTTL
-	}
-	return s.client.Set(ctx, s.cacheKey(key), value, ttl).Err()
+	_, err := s.command(ctx, "SET", s.cacheKey(key), value, "PX", s.milliseconds(ttl))
+	return err
 }
 
 // Add stores a value only when the key is currently absent.
 func (s *store) Add(ctx context.Context, key string, value []byte, ttl time.Duration) (bool, error) {
-	if s.client == nil {
-		return false, errors.New("redis cache client unavailable")
-	}
-	if ttl <= 0 {
-		ttl = s.defaultTTL
-	}
-	created, err := s.client.SetNX(ctx, s.cacheKey(key), value, ttl).Result()
-	if err != nil {
-		return false, err
-	}
-	return created, nil
+	reply, err := s.command(ctx, "SET", s.cacheKey(key), value, "PX", s.milliseconds(ttl), "NX")
+	return reply != nil && err == nil, err
 }
 
 // LockAcquire atomically records owner when key is absent.
 func (s *store) LockAcquire(ctx context.Context, key string, owner []byte, ttl time.Duration) (bool, error) {
-	if s.client == nil {
-		return false, errors.New("redis cache client unavailable")
-	}
-	if _, ok := s.client.(lockClient); !ok {
-		return false, errLockScriptsRequired
-	}
 	return s.Add(ctx, key, owner, ttl)
 }
 
 // LockRelease deletes key only when Redis still stores owner.
 func (s *store) LockRelease(ctx context.Context, key string, owner []byte) (bool, error) {
-	if s.client == nil {
-		return false, errors.New("redis cache client unavailable")
-	}
-	client, ok := s.client.(lockClient)
-	if !ok {
-		return false, errLockScriptsRequired
-	}
-	released, err := client.Eval(ctx, releaseLockScript, []string{s.cacheKey(key)}, owner).Int64()
+	released, err := redis.Int64(s.command(ctx, "EVAL", releaseLockScript, 1, s.cacheKey(key), owner))
 	if err != nil {
 		return false, err
 	}
@@ -227,11 +183,8 @@ func (s *store) LockRelease(ctx context.Context, key string, owner []byte) (bool
 
 // Increment atomically adds delta while preserving the store's TTL contract.
 func (s *store) Increment(ctx context.Context, key string, delta int64, ttl time.Duration) (int64, error) {
-	if s.client == nil {
-		return 0, errors.New("redis cache client unavailable")
-	}
 	cacheKey := s.cacheKey(key)
-	value, err := s.client.IncrBy(ctx, cacheKey, delta).Result()
+	value, err := redis.Int64(s.command(ctx, "INCRBY", cacheKey, delta))
 	if err != nil {
 		return 0, err
 	}
@@ -239,7 +192,7 @@ func (s *store) Increment(ctx context.Context, key string, delta int64, ttl time
 		ttl = s.defaultTTL
 	}
 	if ttl > 0 {
-		if expireErr := s.client.Expire(ctx, cacheKey, ttl).Err(); expireErr != nil {
+		if _, expireErr := s.command(ctx, "PEXPIRE", cacheKey, s.milliseconds(ttl)); expireErr != nil {
 			return 0, fmt.Errorf("expire cache key: %w", expireErr)
 		}
 	}
@@ -253,17 +206,11 @@ func (s *store) Decrement(ctx context.Context, key string, delta int64, ttl time
 
 // Delete removes a key and treats an existing miss as success.
 func (s *store) Delete(ctx context.Context, key string) error {
-	if s.client == nil {
-		return errors.New("redis cache client unavailable")
-	}
-	return s.client.Del(ctx, s.cacheKey(key)).Err()
+	return s.DeleteMany(ctx, key)
 }
 
 // DeleteMany removes every requested key under the store's namespace.
 func (s *store) DeleteMany(ctx context.Context, keys ...string) error {
-	if s.client == nil {
-		return errors.New("redis cache client unavailable")
-	}
 	if len(keys) == 0 {
 		return nil
 	}
@@ -271,23 +218,21 @@ func (s *store) DeleteMany(ctx context.Context, keys ...string) error {
 	for _, key := range keys {
 		cacheKeys = append(cacheKeys, s.cacheKey(key))
 	}
-	return s.client.Del(ctx, cacheKeys...).Err()
+	_, err := s.command(ctx, "DEL", redis.Args{}.AddFlat(cacheKeys)...)
+	return err
 }
 
 // Flush removes entries within the store's configured scope.
 func (s *store) Flush(ctx context.Context) error {
-	if s.client == nil {
-		return errors.New("redis cache client unavailable")
-	}
-	pattern := s.cacheKey("*")
+
 	var cursor uint64
 	for {
-		keys, next, err := s.client.Scan(ctx, cursor, pattern, 200).Result()
+		keys, next, err := s.scan(ctx, cursor)
 		if err != nil {
 			return err
 		}
 		if len(keys) > 0 {
-			if err := s.client.Del(ctx, keys...).Err(); err != nil {
+			if _, err := s.command(ctx, "DEL", redis.Args{}.AddFlat(keys)...); err != nil {
 				return err
 			}
 		}
@@ -314,11 +259,8 @@ func (s *store) Capabilities() cachecore.InspectorCapabilities {
 
 // ListPage returns a filtered, deterministic page of inspectable cache entries.
 func (s *store) ListPage(ctx context.Context, opts cachecore.ListPageOptions) (cachecore.ListPageResult, error) {
-	if s.client == nil {
-		return cachecore.ListPageResult{}, errors.New("redis cache client unavailable")
-	}
 	filter := cachecore.ListFilterTerm(opts)
-	pattern := s.cacheKey("*")
+
 	var (
 		cursor  uint64
 		keys    []string
@@ -326,7 +268,7 @@ func (s *store) ListPage(ctx context.Context, opts cachecore.ListPageOptions) (c
 		err     error
 	)
 	for {
-		scanned, cursor, err = s.client.Scan(ctx, cursor, pattern, 200).Result()
+		scanned, cursor, err = s.scan(ctx, cursor)
 		if err != nil {
 			return cachecore.ListPageResult{}, err
 		}

@@ -498,7 +498,7 @@ func writeMain(base string, fd *FuncDoc, importPath string) error {
 			strings.Contains(ex.Code, "WithRedisClient") ||
 			strings.Contains(ex.Code, "redisClient") ||
 			strings.Contains(ex.Code, "RedisClient") {
-			imports["github.com/redis/go-redis/v9"] = true
+			imports["github.com/gomodule/redigo/redis"] = true
 		}
 		if strings.Contains(ex.Code, "time.") {
 			imports["time"] = true
