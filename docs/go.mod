@@ -8,14 +8,14 @@ require (
 	github.com/nats-io/nats.go v1.56.0
 	github.com/redis/go-redis/v9 v9.24.0
 	github.com/testcontainers/testcontainers-go v0.45.0
-	goforj.dev/cache v0.7.0
-	goforj.dev/cache/cachecore v0.7.0
-	goforj.dev/cache/driver/dynamocache v0.7.0
-	goforj.dev/cache/driver/memcachedcache v0.7.0
-	goforj.dev/cache/driver/natscache v0.7.0
-	goforj.dev/cache/driver/rediscache v0.7.0
-	goforj.dev/cache/driver/sqlcore v0.7.0
-	goforj.dev/cache/driver/sqlitecache v0.7.0
+	goforj.dev/cache v0.8.0
+	goforj.dev/cache/cachecore v0.8.0
+	goforj.dev/cache/driver/dynamocache v0.8.0
+	goforj.dev/cache/driver/memcachedcache v0.8.0
+	goforj.dev/cache/driver/natscache v0.8.0
+	goforj.dev/cache/driver/rediscache v0.8.0
+	goforj.dev/cache/driver/sqlcore v0.8.0
+	goforj.dev/cache/driver/sqlitecache v0.8.0
 )
 
 require (
