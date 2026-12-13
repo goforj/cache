@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/nats-io/nats.go v1.56.0
-	goforj.dev/cache/cachecore v0.10.0
+	goforj.dev/cache/cachecore v0.10.1
 )
 
 require (
