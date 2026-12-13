@@ -52,7 +52,7 @@ func TestNewNilClientErrors(t *testing.T) {
 
 // TestNewAppliesShapingConfiguration verifies the driver honors shared BaseConfig fields.
 func TestNewAppliesShapingConfiguration(t *testing.T) {
-	client := newStubClient()
+	client := newTestClient(t)
 	store := New(Config{
 		Client: client,
 		BaseConfig: cachecore.BaseConfig{
@@ -64,7 +64,7 @@ func TestNewAppliesShapingConfiguration(t *testing.T) {
 	if err := store.Set(ctx, "secret", []byte("payload"), time.Minute); err != nil {
 		t.Fatalf("set shaped value: %v", err)
 	}
-	if raw := client.store["app:secret"]; !strings.HasPrefix(raw, "CMP1") {
+	if raw := mustRead(t, client, "app:secret"); !strings.HasPrefix(raw, "CMP1") {
 		t.Fatalf("persisted value is not shaped: %x", raw)
 	}
 	got, ok, err := store.Get(ctx, "secret")
@@ -83,7 +83,7 @@ func TestNewShapingConfigFailureFailsClosed(t *testing.T) {
 
 // TestLockReleaseRequiresCurrentOwner verifies Redis never deletes a successor's lock value.
 func TestLockReleaseRequiresCurrentOwner(t *testing.T) {
-	client := newStubClient()
+	client := newTestClient(t)
 	store := New(Config{Client: client}).(*store)
 	ctx := context.Background()
 	owner := []byte("owner")
@@ -95,24 +95,6 @@ func TestLockReleaseRequiresCurrentOwner(t *testing.T) {
 	}
 	if released, err := store.LockRelease(ctx, "lock:key", owner); err != nil || !released {
 		t.Fatalf("owner LockRelease() = %v, %v", released, err)
-	}
-}
-
-type clientWithoutEval struct {
-	Client
-}
-
-// TestLockingRejectsLegacyClientOverride verifies clients without scripts fail before acquiring an unsafe lock.
-func TestLockingRejectsLegacyClientOverride(t *testing.T) {
-	client := newStubClient()
-	store := New(Config{Client: clientWithoutEval{Client: client}}).(*store)
-	ctx := context.Background()
-	owner := []byte("owner")
-	if acquired, err := store.LockAcquire(ctx, "lock:key", owner, time.Minute); acquired || !errors.Is(err, errLockScriptsRequired) {
-		t.Fatalf("LockAcquire() = %v, %v, want script error", acquired, err)
-	}
-	if released, err := store.LockRelease(ctx, "lock:key", owner); released || !errors.Is(err, errLockScriptsRequired) {
-		t.Fatalf("LockRelease() = %v, %v, want script error", released, err)
 	}
 }
 
@@ -128,35 +110,23 @@ func TestNewWithAddrCreatesClient(t *testing.T) {
 	}
 }
 
-// TestRedisClientOptionsPreserveConnectionDefaults verifies dependency upgrades do not change cache I/O behavior.
-func TestRedisClientOptionsPreserveConnectionDefaults(t *testing.T) {
-	options := redisClientOptions(Config{
-		Addr:     "127.0.0.1:6379",
-		Username: "user",
-		Password: "secret",
-		DB:       2,
-	})
-	if options.ReadTimeout != redisReadTimeout || options.WriteTimeout != redisWriteTimeout {
-		t.Fatalf("timeouts = %v/%v, want %v/%v", options.ReadTimeout, options.WriteTimeout, redisReadTimeout, redisWriteTimeout)
+// TestDatabaseSelection verifies that authentication and database selection survive dialing.
+func TestDatabaseSelection(t *testing.T) {
+	c := newTestClient(t)
+	c.srv.RequireAuth("password")
+	store := New(Config{Addr: c.srv.Addr(), Password: "password", DB: 2})
+	if err := store.Set(t.Context(), "key", []byte("value"), time.Nanosecond); err != nil {
+		t.Fatal(err)
 	}
-	if options.MinRetryBackoff != redisMinRetryBackoff || options.MaxRetryBackoff != redisMaxRetryBackoff {
-		t.Fatalf("retry backoff = %v/%v, want %v/%v", options.MinRetryBackoff, options.MaxRetryBackoff, redisMinRetryBackoff, redisMaxRetryBackoff)
-	}
-	if options.Dialer == nil {
-		t.Fatal("expected the compatibility dialer")
-	}
-	if dialer := redisNetworkDialer(options); dialer.KeepAlive != redisKeepAlive {
-		t.Fatalf("keepalive = %v, want %v", dialer.KeepAlive, redisKeepAlive)
-	}
-	if options.Addr != "127.0.0.1:6379" || options.Username != "user" || options.Password != "secret" || options.DB != 2 {
-		t.Fatalf("connection settings were not preserved: %+v", options)
+	if got := c.srv.DB(2).TTL("app:key"); got != time.Millisecond {
+		t.Fatal(got)
 	}
 }
 
 // TestOperationsWithStubClient verifies Redis commands implement the complete store operation contract.
 func TestOperationsWithStubClient(t *testing.T) {
 	ctx := context.Background()
-	client := newStubClient()
+	client := newTestClient(t)
 	store := New(Config{Client: client, BaseConfig: cachecore.BaseConfig{Prefix: "pfx"}})
 	if err := store.Ready(ctx); err != nil {
 		t.Fatalf("ready failed: %v", err)
@@ -186,14 +156,14 @@ func TestOperationsWithStubClient(t *testing.T) {
 	if err != nil || val != 1 {
 		t.Fatalf("decrement failed: val=%d err=%v", val, err)
 	}
-	if ttl, ok := client.ttl["pfx:counter"]; !ok || ttl.Before(time.Now().Add(900*time.Millisecond)) {
+	if ttl := client.srv.TTL("pfx:counter"); ttl != time.Second {
 		t.Fatalf("expected expire to be set, got %v", ttl)
 	}
 
 	if val, err := store.Increment(ctx, "defaultttl", 1, 0); err != nil || val != 1 {
 		t.Fatalf("increment with default ttl failed: val=%d err=%v", val, err)
 	}
-	if ttl, ok := client.ttl["pfx:defaultttl"]; !ok || ttl.Before(time.Now().Add(defaultTTL-time.Second)) {
+	if ttl := client.srv.TTL("pfx:defaultttl"); ttl != defaultTTL {
 		t.Fatalf("expected default ttl to be applied, got %v", ttl)
 	}
 
@@ -227,8 +197,8 @@ func TestOperationsWithStubClient(t *testing.T) {
 // TestReadyErrorPropagation verifies ping failures remain visible to readiness callers.
 func TestReadyErrorPropagation(t *testing.T) {
 	ctx := context.Background()
-	client := newStubClient()
-	client.pingErr = errors.New("ping")
+	client := newTestClient(t)
+	client.fail = "PING"
 	store := New(Config{Client: client, BaseConfig: cachecore.BaseConfig{Prefix: "pfx"}})
 	if err := store.Ready(ctx); err == nil {
 		t.Fatalf("expected ping error")
@@ -238,7 +208,7 @@ func TestReadyErrorPropagation(t *testing.T) {
 // TestGetMissing verifies Redis nil responses normalize to cache misses.
 func TestGetMissing(t *testing.T) {
 	ctx := context.Background()
-	client := newStubClient()
+	client := newTestClient(t)
 	store := New(Config{Client: client, BaseConfig: cachecore.BaseConfig{Prefix: "pfx"}})
 	_, ok, err := store.Get(ctx, "missing")
 	if err != nil {
@@ -252,8 +222,8 @@ func TestGetMissing(t *testing.T) {
 // TestExpireError verifies counter TTL refresh failures are not ignored.
 func TestExpireError(t *testing.T) {
 	ctx := context.Background()
-	client := newStubClient()
-	client.expireErr = errors.New("fail expire")
+	client := newTestClient(t)
+	client.fail = "PEXPIRE"
 	store := New(Config{Client: client, BaseConfig: cachecore.BaseConfig{Prefix: "pfx"}})
 	if _, err := store.Increment(ctx, "k", 1, time.Second); err == nil {
 		t.Fatalf("expected expire error")
@@ -263,37 +233,37 @@ func TestExpireError(t *testing.T) {
 // TestErrorPropagation verifies command failures survive each Redis store boundary.
 func TestErrorPropagation(t *testing.T) {
 	ctx := context.Background()
-	client := newStubClient()
-	client.getErr = errors.New("get")
+	client := newTestClient(t)
+	client.fail = "GET"
 	store := New(Config{Client: client, BaseConfig: cachecore.BaseConfig{Prefix: "pfx"}})
 	if _, _, err := store.Get(ctx, "k"); err == nil {
 		t.Fatalf("expected get error")
 	}
 
-	client = newStubClient()
-	client.setNXErr = errors.New("setnx")
+	client = newTestClient(t)
+	client.fail = "SET"
 	store = New(Config{Client: client, BaseConfig: cachecore.BaseConfig{Prefix: "pfx"}})
 	if _, err := store.Add(ctx, "k", []byte("v"), time.Second); err == nil {
 		t.Fatalf("expected add error")
 	}
 
-	client = newStubClient()
-	client.incrErr = errors.New("incr")
+	client = newTestClient(t)
+	client.fail = "INCRBY"
 	store = New(Config{Client: client, BaseConfig: cachecore.BaseConfig{Prefix: "pfx"}})
 	if _, err := store.Increment(ctx, "k", 1, time.Second); err == nil {
 		t.Fatalf("expected incr error")
 	}
 
-	client = newStubClient()
-	client.scanErr = errors.New("scan")
+	client = newTestClient(t)
+	client.fail = "SCAN"
 	store = New(Config{Client: client, BaseConfig: cachecore.BaseConfig{Prefix: "pfx"}})
 	if err := store.Flush(ctx); err == nil {
 		t.Fatalf("expected flush scan error")
 	}
 
-	client = newStubClient()
-	client.delErr = errors.New("del")
-	client.store["pfx:a"] = "1"
+	client = newTestClient(t)
+	client.fail = "DEL"
+	_ = client.srv.Set("pfx:a", "1")
 	store = New(Config{Client: client, BaseConfig: cachecore.BaseConfig{Prefix: "pfx"}})
 	if err := store.Flush(ctx); err == nil {
 		t.Fatalf("expected flush delete error")
@@ -302,11 +272,92 @@ func TestErrorPropagation(t *testing.T) {
 
 // TestStoreContractWithStubClient verifies the stubbed Redis backend satisfies the shared store suite.
 func TestStoreContractWithStubClient(t *testing.T) {
-	store := New(Config{Client: newStubClient(), BaseConfig: cachecore.BaseConfig{Prefix: "contract"}})
+	client := newTestClient(t)
+	go func() {
+		for {
+			select {
+			case <-t.Context().Done():
+				return
+			case <-time.After(10 * time.Millisecond):
+				client.srv.FastForward(10 * time.Millisecond)
+			}
+		}
+	}()
+	store := New(Config{Client: client, BaseConfig: cachecore.BaseConfig{Prefix: "contract"}})
 	cachetest.RunStoreContract(t, store, cachetest.Options{
-		CaseName:       t.Name(),
-		SkipCloneCheck: true, // stub client returns mutable bytes from its string-backed response
-		TTL:            50 * time.Millisecond,
-		TTLWait:        120 * time.Millisecond,
+		CaseName: t.Name(),
+		TTL:      50 * time.Millisecond,
+		TTLWait:  120 * time.Millisecond,
 	})
+}
+
+// TestLiteralNamespace ensures glob characters never broaden a destructive scan.
+func TestLiteralNamespace(t *testing.T) {
+	client := newTestClient(t)
+	store := New(Config{Client: client, BaseConfig: cachecore.BaseConfig{Prefix: "tenant*"}})
+	if err := store.Set(t.Context(), "entry", []byte("mine"), time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.srv.Set("tenantB:entry", "theirs"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Flush(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if client.srv.Exists("tenant*:entry") || !client.srv.Exists("tenantB:entry") {
+		t.Fatalf("unexpected keys %v", client.srv.Keys())
+	}
+}
+
+// TestClosedPool ensures pool errors never turn into ordinary cache misses.
+func TestClosedPool(t *testing.T) {
+	client := newTestClient(t)
+	store := New(Config{Client: client})
+	_ = client.Close()
+	if _, ok, err := store.Get(t.Context(), "missing"); err == nil || ok {
+		t.Fatalf("Get returned %v, %v", ok, err)
+	}
+}
+
+// TestInspectRedisNamespace exercises paginated scans without exposing keys outside the configured prefix.
+func TestInspectRedisNamespace(t *testing.T) {
+	client := newTestClient(t)
+	s := New(Config{Client: client}).(*store)
+	if !s.Capabilities().CanList {
+		t.Fatal("listing unavailable")
+	}
+	for _, key := range []string{"app:b", "app:a", "other:c"} {
+		if err := client.srv.Set(key, "value"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx := t.Context()
+	page, err := s.ListPage(ctx, cachecore.ListPageOptions{Limit: 1})
+	if err != nil || len(page.Entries) != 1 || page.Entries[0].Key != "a" || !page.HasMore {
+		t.Fatalf("first page = %+v, %v", page, err)
+	}
+	last, err := s.ListPage(ctx, cachecore.ListPageOptions{Limit: 1, Cursor: page.NextCursor})
+	if err != nil || len(last.Entries) != 1 || last.Entries[0].Key != "b" || last.HasMore {
+		t.Fatalf("last page = %+v, %v", last, err)
+	}
+	if _, err := s.ListPage(ctx, cachecore.ListPageOptions{Cursor: "!"}); err == nil {
+		t.Fatal("invalid cursor accepted")
+	}
+	client.fail = "SCAN"
+	if _, err := s.ListPage(ctx, cachecore.ListPageOptions{}); err == nil {
+		t.Fatal("missing scan failure")
+	}
+}
+
+// TestLeasePrecision ensures millisecond conversion never shortens an owner lease.
+func TestLeasePrecision(t *testing.T) {
+	client := newTestClient(t)
+	s := New(Config{Client: client}).(*store)
+	ok, err := s.LockAcquire(t.Context(), "lease", []byte("owner"), 1900*time.Microsecond)
+	if !ok || err != nil {
+		t.Fatalf("acquire = %v, %v", ok, err)
+	}
+	if ttl := client.srv.TTL("app:lease"); ttl != 2*time.Millisecond {
+		t.Fatalf("lease TTL = %v", ttl)
+	}
 }

@@ -16,7 +16,7 @@
 <!-- goforj:release-badges:end -->
     <a href="https://codecov.io/gh/goforj/cache"><img src="https://codecov.io/gh/goforj/cache/graph/badge.svg" alt="Codecov"></a>
 <!-- test-count:embed:start -->
-    <img src="https://img.shields.io/badge/unit_tests-453-brightgreen" alt="Unit tests (passing count)">
+    <img src="https://img.shields.io/badge/unit_tests-456-brightgreen" alt="Unit tests (passing count)">
     <img src="https://img.shields.io/badge/local_integration_tests-109-blue" alt="Local integration tests (passing count)">
 <!-- test-count:embed:end -->
 
@@ -643,7 +643,7 @@ Defaults:
 - Prefix: "app" when empty
 - Addr: empty by default (no client auto-created unless Addr is set)
 - Client: optional advanced override (takes precedence when set)
-- Client overrides must also implement Eval to use ownership-safe locking
+- Client accepts a caller-owned Redigo pool. Lock release requires EVAL.
 - If neither Client nor Addr is set, operations return errors until a client is provided
 
 ```go

@@ -127,7 +127,7 @@ Refresh-ahead caveats:
   - expiration still allows another owner to begin while the original work is running
   - locks do not renew automatically and do not provide fencing tokens
   - custom Store implementations that provide only the base Store contract retain legacy unconditional release behavior
-  - custom Redis Client overrides must implement the go-redis `Eval` method; lock acquisition fails before writing when atomic script support is unavailable
+  - pass a caller-owned Redigo pool to `Config.Client` for custom connections. Redis must allow `EVAL` for owner-checked release.
   - the file backend coordinates lock mutation only within one process
   - Memcached clients must use the same peer set for distributed locks. Changing the peer set can move keys. A failed peer returns an error for its keys.
   - NATS bucket TTL mode uses the bucket's TTL for every lock and value.

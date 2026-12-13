@@ -20,7 +20,7 @@ import (
 	containerlog "github.com/testcontainers/testcontainers-go/log"
 	"github.com/testcontainers/testcontainers-go/wait"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/gomodule/redigo/redis"
 	"goforj.dev/cache"
 	"goforj.dev/cache/cachecore"
 	"goforj.dev/cache/driver/dynamocache"
@@ -251,7 +251,7 @@ func redisCase(ctx context.Context, addr string) benchCase {
 	return benchCase{
 		name: "redis",
 		new: func(testing.TB) (*cache.Cache, func()) {
-			client := redis.NewClient(&redis.Options{Addr: addr})
+			client := &redis.Pool{MaxIdle: 8, DialContext: func(ctx context.Context) (redis.Conn, error) { return redis.DialContext(ctx, "tcp", addr) }}
 			store := rediscache.New(rediscache.Config{Client: client})
 			return cache.NewCache(store), func() { _ = client.Close() }
 		},
@@ -352,7 +352,7 @@ func startRedis(ctx context.Context) (*cache.Cache, func(), error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	client := redis.NewClient(&redis.Options{Addr: addr})
+	client := &redis.Pool{MaxIdle: 8, DialContext: func(ctx context.Context) (redis.Conn, error) { return redis.DialContext(ctx, "tcp", addr) }}
 	store := rediscache.New(rediscache.Config{Client: client})
 	cleanup := func() {
 		_ = client.Close()

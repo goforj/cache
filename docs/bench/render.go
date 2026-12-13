@@ -23,8 +23,8 @@ import (
 	"github.com/testcontainers/testcontainers-go/wait"
 
 	_ "github.com/go-sql-driver/mysql"
+	"github.com/gomodule/redigo/redis"
 	_ "github.com/jackc/pgx/v5/stdlib"
-	"github.com/redis/go-redis/v9"
 	"goforj.dev/cache"
 	"goforj.dev/cache/cachecore"
 	"goforj.dev/cache/driver/dynamocache"
@@ -817,7 +817,7 @@ func buildCache(ctx context.Context, name string, opts ...benchStoreOption) (*ca
 		})), func() { _ = os.RemoveAll(dir) }, true
 	case "redis":
 		if addr := os.Getenv("REDIS_ADDR"); addr != "" {
-			client := redis.NewClient(&redis.Options{Addr: addr})
+			client := &redis.Pool{MaxIdle: 8, DialContext: func(ctx context.Context) (redis.Conn, error) { return redis.DialContext(ctx, "tcp", addr) }}
 			cfg := rediscache.Config{Client: client}
 			for _, opt := range opts {
 				var benchCfg benchConfig
@@ -932,7 +932,7 @@ func startRedis(ctx context.Context, opts ...benchStoreOption) (*cache.Cache, fu
 	if err != nil {
 		return nil, nil, err
 	}
-	client := redis.NewClient(&redis.Options{Addr: addr})
+	client := &redis.Pool{MaxIdle: 8, DialContext: func(ctx context.Context) (redis.Conn, error) { return redis.DialContext(ctx, "tcp", addr) }}
 	cfg := rediscache.Config{Client: client}
 	for _, opt := range opts {
 		var benchCfg benchConfig

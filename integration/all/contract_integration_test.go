@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gomodule/redigo/redis"
 	"github.com/nats-io/nats.go"
-	goredis "github.com/redis/go-redis/v9"
 	testcontainers "github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 	"goforj.dev/cache"
@@ -214,7 +214,7 @@ func integrationFixtures(t *testing.T) []storeFactory {
 			new: func(t *testing.T) (cachetest.Store, func()) {
 				ctx := context.Background()
 				container, addr := startRedisContainer(t, ctx)
-				client := goredis.NewClient(&goredis.Options{Addr: addr})
+				client := &redis.Pool{MaxIdle: 8, DialContext: func(ctx context.Context) (redis.Conn, error) { return redis.DialContext(ctx, "tcp", addr) }}
 				store := rediscache.New(rediscache.Config{
 					BaseConfig: cachecore.BaseConfig{DefaultTTL: 2 * time.Second, Prefix: "itest"},
 					Client:     client,
