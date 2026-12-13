@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -44,6 +45,7 @@ type Config struct {
 }
 
 type store struct {
+	owned      bool
 	client     Client
 	defaultTTL time.Duration
 	prefix     string
@@ -83,6 +85,7 @@ func New(cfg Config) cachecore.Store {
 		client = newPool(cfg)
 	}
 	backend := &store{
+		owned:      cfg.Client == nil,
 		client:     client,
 		defaultTTL: ttl,
 		prefix:     prefix,
@@ -121,6 +124,10 @@ func (s *store) command(ctx context.Context, cmd string, args ...any) (any, erro
 		return nil, err
 	}
 	defer c.Close()
+	// Keep injected clients on their context-aware path, including custom instrumentation.
+	if s.owned && ctx.Done() == nil {
+		return c.Do(cmd, args...)
+	}
 	return redis.DoContext(c, ctx, cmd, args...)
 }
 
@@ -194,22 +201,48 @@ func (s *store) LockRelease(ctx context.Context, key string, owner []byte) (bool
 	return released == 1, nil
 }
 
-// Increment atomically adds delta while preserving the store's TTL contract.
+// incrementScript checks permissions before writing because a Lua error cannot roll back INCRBY.
+// Reading the stored decimal avoids rounding 64-bit counters through a Lua number.
+const incrementScript = `
+if redis.acl_check_cmd then
+  if not redis.acl_check_cmd("PEXPIRE", KEYS[1], ARGV[2]) then
+    return redis.error_reply("NOPERM counter expiry denied")
+  end
+  if not redis.acl_check_cmd("GET", KEYS[1]) then return redis.status_reply("USE_INCRBY") end
+end
+redis.call("INCRBY", KEYS[1], ARGV[1])
+redis.call("PEXPIRE", KEYS[1], ARGV[2])
+return redis.call("GET", KEYS[1])
+`
+
+// Increment refreshes the TTL in the same Redis operation as the counter update.
 func (s *store) Increment(ctx context.Context, key string, delta int64, ttl time.Duration) (int64, error) {
-	cacheKey := s.cacheKey(key)
-	value, err := redis.Int64(s.command(ctx, "INCRBY", cacheKey, delta))
+	key = s.cacheKey(key)
+	ms := s.milliseconds(ttl)
+	reply, err := s.command(ctx, "EVAL", incrementScript, 1, key, delta, ms)
+	// Only retry when Redis explicitly refused EVAL or the script declined before writing.
+	if reply != "USE_INCRBY" && !evalDenied(err) {
+		return redis.Int64(reply, err)
+	}
+	value, err := redis.Int64(s.command(ctx, "INCRBY", key, delta))
 	if err != nil {
 		return 0, err
 	}
-	if ttl <= 0 {
-		ttl = s.defaultTTL
-	}
-	if ttl > 0 {
-		if _, expireErr := s.command(ctx, "PEXPIRE", cacheKey, s.milliseconds(ttl)); expireErr != nil {
-			return 0, fmt.Errorf("expire cache key: %w", expireErr)
-		}
+	if _, err := s.command(ctx, "PEXPIRE", key, ms); err != nil {
+		return 0, fmt.Errorf("expire cache key: %w", err)
 	}
 	return value, nil
+}
+
+// evalDenied recognizes top-level Redis command rejections without replaying script or transport failures.
+func evalDenied(err error) bool {
+	e, ok := err.(redis.Error)
+	if !ok {
+		return false
+	}
+	msg := strings.ToLower(string(e))
+	return strings.HasPrefix(msg, "err unknown command 'eval'") ||
+		(strings.HasPrefix(msg, "noperm ") && strings.Contains(msg, "no permissions to run the 'eval' command"))
 }
 
 // Decrement atomically subtracts delta while preserving the store's TTL contract.
@@ -227,11 +260,11 @@ func (s *store) DeleteMany(ctx context.Context, keys ...string) error {
 	if len(keys) == 0 {
 		return nil
 	}
-	cacheKeys := make([]string, 0, len(keys))
+	cacheKeys := make([]any, 0, len(keys))
 	for _, key := range keys {
 		cacheKeys = append(cacheKeys, s.cacheKey(key))
 	}
-	_, err := s.command(ctx, "DEL", redis.Args{}.AddFlat(cacheKeys)...)
+	_, err := s.command(ctx, "DEL", cacheKeys...)
 	return err
 }
 
@@ -271,41 +304,97 @@ func (s *store) Capabilities() cachecore.InspectorCapabilities {
 
 // ListPage returns a filtered, deterministic page of inspectable cache entries.
 func (s *store) ListPage(ctx context.Context, opts cachecore.ListPageOptions) (cachecore.ListPageResult, error) {
-	filter := cachecore.ListFilterTerm(opts)
-
-	var (
-		cursor  uint64
-		keys    []string
-		scanned []string
-		err     error
-	)
-	for {
-		scanned, cursor, err = s.scan(ctx, cursor)
-		if err != nil {
-			return cachecore.ListPageResult{}, err
-		}
-		keys = append(keys, scanned...)
-		if cursor == 0 {
-			break
-		}
-	}
-	entries := make([]cachecore.CacheEntry, 0, len(keys))
-	cachePrefix := s.prefix + ":"
-	for _, fullKey := range keys {
-		key := strings.TrimPrefix(fullKey, cachePrefix)
-		body, ok, err := s.Get(ctx, key)
-		if err != nil || !ok {
-			continue
-		}
-		entries = append(entries, cachecore.CacheEntry{
-			Key:       key,
-			SizeBytes: len(body),
-		})
-	}
-	entries = cachecore.FilterAndSortEntries(entries, filter)
 	offset, err := cachecore.DecodeOffsetCursor(opts.Cursor)
 	if err != nil {
 		return cachecore.ListPageResult{}, err
 	}
-	return cachecore.SliceEntries(entries, offset, opts.Limit), nil
+	filter := cachecore.ListFilterTerm(opts)
+	prefix := s.prefix + ":"
+	var keys []string
+	var cursor uint64
+	for {
+		scanned, next, err := s.scan(ctx, cursor)
+		if err != nil {
+			return cachecore.ListPageResult{}, err
+		}
+		for _, key := range scanned {
+			if strings.Contains(strings.TrimPrefix(key, prefix), filter) {
+				keys = append(keys, key)
+			}
+		}
+		if next == 0 {
+			break
+		}
+		cursor = next
+	}
+	// SCAN can repeat keys. Order and deduplicate before fetching any metadata.
+	slices.Sort(keys)
+	keys = slices.Compact(keys)
+	limit := cachecore.NormalizeListLimit(opts.Limit)
+	entries := make([]cachecore.CacheEntry, 0, min(len(keys), limit+1))
+	skipped := 0
+	for batch := range slices.Chunk(keys, 64) {
+		sizes, err := s.pageSizes(ctx, batch)
+		if err != nil {
+			return cachecore.ListPageResult{}, err
+		}
+		for i, size := range sizes {
+			if size < 0 {
+				continue
+			}
+			if skipped < offset {
+				skipped++
+				continue
+			}
+			entries = append(entries, cachecore.CacheEntry{Key: strings.TrimPrefix(batch[i], prefix), SizeBytes: size})
+			if len(entries) > limit {
+				return cachecore.ListPageResult{Entries: entries[:limit], HasMore: true, NextCursor: cachecore.EncodeOffsetCursor(offset + limit)}, nil
+			}
+		}
+	}
+	return cachecore.ListPageResult{Entries: entries}, nil
+}
+
+// pageSizes pipelines metadata reads on one connection. Negative sizes mark missing or non-string keys.
+func (s *store) pageSizes(ctx context.Context, keys []string) ([]int, error) {
+	c, err := s.client.GetContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer c.Close()
+	for _, key := range keys {
+		if err := c.Send("STRLEN", key); err != nil {
+			return nil, err
+		}
+	}
+	replies, err := redis.Values(redis.DoContext(c, ctx, ""))
+	if err != nil {
+		return nil, err
+	}
+	if len(replies) != len(keys) {
+		return nil, errors.New("redis cache: incomplete size batch")
+	}
+	sizes := make([]int, len(keys))
+	for i, reply := range replies {
+		size, err := redis.Int(reply, nil)
+		// STRLEN returns zero for both empty and missing keys. GET also supports older GET-only ACLs.
+		if (err == nil && size == 0) || redisFailure(err, "NOPERM ") {
+			var value []byte
+			value, err = redis.Bytes(redis.DoContext(c, ctx, "GET", keys[i]))
+			size = len(value)
+		}
+		if errors.Is(err, redis.ErrNil) || redisFailure(err, "WRONGTYPE ") {
+			size = -1
+		} else if err != nil {
+			return nil, err
+		}
+		sizes[i] = size
+	}
+	return sizes, nil
+}
+
+// redisFailure distinguishes server responses from local errors with similar messages.
+func redisFailure(err error, prefix string) bool {
+	e, ok := err.(redis.Error)
+	return ok && strings.HasPrefix(string(e), prefix)
 }
