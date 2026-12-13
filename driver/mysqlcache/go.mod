@@ -1,9 +1,9 @@
 module goforj.dev/cache/driver/mysqlcache
 
-go 1.24.4
+go 1.25.0
 
 require (
-	github.com/go-sql-driver/mysql v1.10.2
+	github.com/go-sql-driver/mysql v1.11.0
 	goforj.dev/cache/cachecore v0.8.0
 	goforj.dev/cache/driver/sqlcore v0.8.0
 )
