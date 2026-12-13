@@ -53,6 +53,10 @@ func TestStoreContract_AllDrivers(t *testing.T) {
 			cachetest.RunStoreContract(t, store, opts)
 			if fx.inspector {
 				cachetest.RunInspectorContract(t, store)
+				switch fx.name {
+				case "mysqlcache", "postgrescache", "sqlitecache":
+					testLivePages(t, store)
+				}
 			}
 		})
 	}
@@ -639,4 +643,28 @@ func startMySQLContainer(t *testing.T, ctx context.Context) (testcontainers.Cont
 		t.Fatalf("mysql container port: %v", err)
 	}
 	return container, net.JoinHostPort(host, port.Port())
+}
+
+// testLivePages checks SQL pagination against an expired prefix and binary payloads.
+func testLivePages(t *testing.T, store cachetest.Store) {
+	t.Helper()
+	value := []byte("é\x00foo")
+	for _, k := range []string{"page-a", "page-b", "page-c", "page-d"} {
+		ttl := time.Hour
+		if k < "page-c" {
+			ttl = time.Millisecond
+		}
+		if err := store.Set(t.Context(), k, value, ttl); err != nil {
+			t.Fatal(err)
+		}
+	}
+	time.Sleep(15 * time.Millisecond)
+	opts := cachecore.ListPageOptions{Query: "page-", Limit: 1}
+	for i, key := range []string{"page-c", "page-d"} {
+		page, err := store.(cachecore.Inspector).ListPage(t.Context(), opts)
+		if err != nil || len(page.Entries) != 1 || page.Entries[0].Key != key || page.Entries[0].SizeBytes != len(value) || page.HasMore != (i == 0) {
+			t.Fatalf("want %s, got %+v, %v", key, page, err)
+		}
+		opts.Cursor = page.NextCursor
+	}
 }

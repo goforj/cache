@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -73,6 +74,10 @@ func (s *memoryStore) Set(_ context.Context, key string, value []byte, ttl time.
 func (s *memoryStore) Add(_ context.Context, key string, value []byte, ttl time.Duration) (bool, error) {
 	if ttl <= 0 {
 		ttl = s.defaultTTL
+	}
+	// A hit avoids copying the value and formatting a duplicate-key error. Add still arbitrates concurrent misses.
+	if _, found := s.cache.Get(key); found {
+		return false, nil
 	}
 	clone := make([]byte, len(value))
 	copy(clone, value)
@@ -162,9 +167,24 @@ func (s *memoryStore) Capabilities() cachecore.InspectorCapabilities {
 
 // ListPage returns a filtered, deterministic page of inspectable cache entries.
 func (s *memoryStore) ListPage(_ context.Context, opts cachecore.ListPageOptions) (cachecore.ListPageResult, error) {
+	offset, err := cachecore.DecodeOffsetCursor(opts.Cursor)
+	if err != nil {
+		return cachecore.ListPageResult{}, err
+	}
 	items := s.cache.Items()
-	entries := make([]cachecore.CacheEntry, 0, len(items))
-	for key, item := range items {
+	filter := cachecore.ListFilterTerm(opts)
+	keys := make([]string, 0, len(items))
+	for key := range items {
+		if strings.Contains(key, filter) {
+			keys = append(keys, key)
+		}
+	}
+	slices.Sort(keys)
+	offset = min(offset, len(keys))
+	end := min(offset+cachecore.NormalizeListLimit(opts.Limit), len(keys))
+	entries := make([]cachecore.CacheEntry, 0, end-offset)
+	for _, key := range keys[offset:end] {
+		item := items[key]
 		size := 0
 		switch value := item.Object.(type) {
 		case []byte:
@@ -183,12 +203,11 @@ func (s *memoryStore) ListPage(_ context.Context, opts cachecore.ListPageOptions
 			ExpiresAt: expiresAt,
 		})
 	}
-	filtered := cachecore.FilterAndSortEntries(entries, cachecore.ListFilterTerm(opts))
-	offset, err := cachecore.DecodeOffsetCursor(opts.Cursor)
-	if err != nil {
-		return cachecore.ListPageResult{}, err
+	result := cachecore.ListPageResult{Entries: entries, HasMore: end < len(keys)}
+	if result.HasMore {
+		result.NextCursor = cachecore.EncodeOffsetCursor(end)
 	}
-	return cachecore.SliceEntries(filtered, offset, opts.Limit), nil
+	return result, nil
 }
 
 // readInt64 accepts historical numeric representations while rejecting lossy conversions.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"strconv"
 	"strings"
 	"time"
@@ -289,20 +290,48 @@ func (s *dynamoStore) DeleteMany(ctx context.Context, keys ...string) error {
 			end = len(keys)
 		}
 		writes := make([]types.WriteRequest, 0, end-i)
+		seen := make(map[string]bool, end-i)
 		for _, k := range keys[i:end] {
+			if seen[k] {
+				continue
+			}
+			seen[k] = true
 			writes = append(writes, types.WriteRequest{
 				DeleteRequest: &types.DeleteRequest{
 					Key: map[string]types.AttributeValue{"k": &types.AttributeValueMemberS{Value: s.cacheKey(k)}},
 				},
 			})
 		}
-		if _, err := s.client.BatchWriteItem(ctx, &dynamodb.BatchWriteItemInput{
-			RequestItems: map[string][]types.WriteRequest{s.table: writes},
-		}); err != nil {
+		if err := s.deleteBatch(ctx, writes); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// deleteBatch retries only writes that DynamoDB explicitly left unprocessed.
+func (s *dynamoStore) deleteBatch(ctx context.Context, pending []types.WriteRequest) error {
+	const attempts = 6
+	for attempt := range attempts {
+		if attempt > 0 {
+			// Jitter keeps throttled clients from retrying together.
+			delay := 10 * time.Millisecond << (attempt - 1)
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(delay/2 + rand.N(delay/2)):
+			}
+		}
+		out, err := s.client.BatchWriteItem(ctx, &dynamodb.BatchWriteItemInput{RequestItems: map[string][]types.WriteRequest{s.table: pending}})
+		if err != nil {
+			return err
+		}
+		pending = out.UnprocessedItems[s.table]
+		if len(pending) == 0 {
+			return nil
+		}
+	}
+	return fmt.Errorf("dynamodb cache: %d deletes unprocessed after %d attempts", len(pending), attempts)
 }
 
 // Flush removes entries within the store's configured scope.
@@ -320,11 +349,7 @@ func (s *dynamoStore) Flush(ctx context.Context) error {
 		if len(out.Items) > 0 {
 			var keys []string
 			for _, item := range out.Items {
-				if kv, ok := item["k"].(*types.AttributeValueMemberS); ok {
-					key := kv.Value
-					if s.prefix != "" && strings.HasPrefix(key, s.prefix+":") {
-						key = strings.TrimPrefix(key, s.prefix+":")
-					}
+				if key, ok := s.logicalKey(item); ok {
 					keys = append(keys, key)
 				}
 			}
@@ -337,6 +362,15 @@ func (s *dynamoStore) Flush(ctx context.Context) error {
 		}
 		lastEvaluatedKey = out.LastEvaluatedKey
 	}
+}
+
+// logicalKey keeps table scans scoped to this store, even when several stores share a table.
+func (s *dynamoStore) logicalKey(item map[string]types.AttributeValue) (string, bool) {
+	k, ok := item["k"].(*types.AttributeValueMemberS)
+	if !ok {
+		return "", false
+	}
+	return strings.CutPrefix(k.Value, s.cacheKey(""))
 }
 
 // cacheKey applies the configured namespace before a key reaches the backend.
@@ -387,13 +421,9 @@ func (s *dynamoStore) ListPage(ctx context.Context, opts cachecore.ListPageOptio
 			if expired(item) {
 				continue
 			}
-			kv, ok := item["k"].(*types.AttributeValueMemberS)
+			key, ok := s.logicalKey(item)
 			if !ok {
 				continue
-			}
-			key := kv.Value
-			if s.prefix != "" && strings.HasPrefix(key, s.prefix+":") {
-				key = strings.TrimPrefix(key, s.prefix+":")
 			}
 			size := 0
 			if value, ok := item["v"].(*types.AttributeValueMemberB); ok {

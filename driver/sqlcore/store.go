@@ -171,7 +171,11 @@ func (s *sqlStore) Get(ctx context.Context, key string) ([]byte, bool, error) {
 		_, _ = s.db.ExecContext(ctx, query, s.cacheKey(key), exp)
 		return nil, false, nil
 	}
-	return cloneBytes(v), true, nil
+	// Scan into *[]byte already gives the caller an independent copy.
+	if len(v) == 0 {
+		return nil, true, nil
+	}
+	return v, true, nil
 }
 
 // Set stores an owned copy of a value using the requested or default TTL.
@@ -439,16 +443,6 @@ func validateSQLTableName(name string) error {
 	return nil
 }
 
-// cloneBytes protects store ownership by returning an independent byte slice.
-func cloneBytes(value []byte) []byte {
-	if len(value) == 0 {
-		return nil
-	}
-	out := make([]byte, len(value))
-	copy(out, value)
-	return out
-}
-
 // Capabilities reports the optional inspection operations supported by the store.
 func (s *sqlStore) Capabilities() cachecore.InspectorCapabilities {
 	return cachecore.InspectorCapabilities{
@@ -475,7 +469,10 @@ func (s *sqlStore) ListPage(ctx context.Context, opts cachecore.ListPageOptions)
 		escape := strings.NewReplacer("!", "!!", "%", "!%", "_", "!_")
 		args = append(args, escape.Replace(s.cacheKey(""))+"%"+escape.Replace(filter)+"%")
 	}
-	q := fmt.Sprintf("SELECT k, v, ea FROM %s%s ORDER BY k ASC LIMIT %s OFFSET %s", s.table, where, s.ph(len(args)+1), s.ph(len(args)+2))
+	// Apply expiry before pagination so dead keys cannot hide a later page.
+	where += " AND (ea = 0 OR ea >= " + s.ph(len(args)+1) + ")"
+	args = append(args, time.Now().UnixMilli())
+	q := fmt.Sprintf("SELECT k, LENGTH(v), ea FROM %s%s ORDER BY k ASC LIMIT %s OFFSET %s", s.table, where, s.ph(len(args)+1), s.ph(len(args)+2))
 	args = append(args, limit+1, offset)
 	rows, err := s.db.QueryContext(ctx, q, args...)
 	if err != nil {
@@ -485,20 +482,17 @@ func (s *sqlStore) ListPage(ctx context.Context, opts cachecore.ListPageOptions)
 	entries := make([]cachecore.CacheEntry, 0, limit+1)
 	for rows.Next() {
 		var (
-			key string
-			val []byte
-			exp int64
+			key  string
+			size int
+			exp  int64
 		)
-		if err := rows.Scan(&key, &val, &exp); err != nil {
+		if err := rows.Scan(&key, &size, &exp); err != nil {
 			return cachecore.ListPageResult{}, err
-		}
-		if exp > 0 && time.Now().UnixMilli() > exp {
-			continue
 		}
 		key = strings.TrimPrefix(key, s.prefix+":")
 		entry := cachecore.CacheEntry{
 			Key:       key,
-			SizeBytes: len(val),
+			SizeBytes: size,
 		}
 		if exp > 0 {
 			expCopy := exp

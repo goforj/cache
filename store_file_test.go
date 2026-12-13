@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -470,5 +471,40 @@ func TestNewFileStoreDefaultsDir(t *testing.T) {
 	fs := store.(*fileStore)
 	if fs.dir == "" {
 		t.Fatalf("expected default dir")
+	}
+}
+
+// TestFileMetadata checks both sides of the header buffer boundary and old JSON records.
+func TestFileMetadata(t *testing.T) {
+	s := newTempFileStore(t).(*fileStore)
+	for _, n := range []int{1, 240, 241, 500} {
+		k := strings.Repeat("x", n)
+		if err := s.Set(t.Context(), k, make([]byte, 4096), time.Hour); err != nil {
+			t.Fatal(err)
+		}
+		key, exp, size, err := fileMetadata(s.path(k))
+		if err != nil || key != k || exp == 0 || size != 4096 {
+			t.Fatal(n, key, exp, size, err)
+		}
+	}
+	path := s.path("legacy")
+	data := []byte(`{"key":"legacy","value":"YWJj"}`)
+	if err := os.WriteFile(path, append(data, []byte(strings.Repeat(" ", 300))...), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if key, _, size, err := fileMetadata(path); err != nil || key != "legacy" || size != 3 {
+		t.Fatal(key, size, err)
+	}
+	if err := os.WriteFile(path, []byte("bad"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if key, _, _, err := fileMetadata(path); err != nil || key != "" {
+		t.Fatal(key, err)
+	}
+	if _, _, _, err := fileMetadata(s.dir); err == nil {
+		t.Fatal("read directory")
+	}
+	if _, _, _, err := fileMetadata(s.path("missing")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
 	}
 }

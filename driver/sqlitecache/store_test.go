@@ -2,6 +2,8 @@ package sqlitecache
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"testing"
 	"time"
 
@@ -47,5 +49,27 @@ func TestSQLiteStoreAppliesShapingConfiguration(t *testing.T) {
 	got, ok, err := store.Get(ctx, "secret")
 	if err != nil || !ok || string(got) != "payload" {
 		t.Fatalf("shaped round trip: got=%q ok=%v err=%v", got, ok, err)
+	}
+}
+
+// BenchmarkSQLitePage measures the cost of decoding entire payloads for size metadata.
+func BenchmarkSQLitePage(b *testing.B) {
+	s, e := New(Config{DSN: "file:sqlbench?mode=memory&cache=shared"})
+	if e != nil {
+		b.Fatal(e)
+	}
+	defer s.(io.Closer).Close()
+	v := make([]byte, 4096)
+	for i := range 1000 {
+		if e := s.Set(b.Context(), fmt.Sprint(i), v, time.Hour); e != nil {
+			b.Fatal(e)
+		}
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		page, e := s.(cachecore.Inspector).ListPage(b.Context(), cachecore.ListPageOptions{Limit: 50})
+		if e != nil || len(page.Entries) != 50 || page.Entries[0].SizeBytes != 4096 {
+			b.Fatal(e)
+		}
 	}
 }

@@ -393,35 +393,73 @@ func (s *store) incr(ctx context.Context, key string, delta int64, ttl time.Dura
 
 // Delete removes a key and treats an existing miss as success.
 func (s *store) Delete(ctx context.Context, key string) error {
-	mc, release, err := s.acquireKey(ctx, key)
+	full := s.cacheKey(key)
+	addr, err := s.keyAddr(full)
 	if err != nil {
 		return err
 	}
-	bad := false
-	defer func() { release(bad) }()
-	if _, err := fmt.Fprintf(mc.conn, "delete %s\r\n", s.cacheKey(key)); err != nil {
-		bad = true
-		return err
+	return s.deleteBatch(ctx, addr, []string{full})
+}
+
+// DeleteMany pipelines bounded groups so a peer can reply without filling its socket buffer.
+func (s *store) DeleteMany(ctx context.Context, keys ...string) error {
+	if len(keys) == 1 {
+		return s.Delete(ctx, keys[0])
 	}
-	line, err := mc.reader.ReadString('\n')
-	if err != nil {
-		bad = true
-		return err
-	}
-	if line != "DELETED\r\n" && line != "NOT_FOUND\r\n" {
-		bad = true
-		return fmt.Errorf("memcached delete failed: %s", strings.TrimSpace(line))
+	for chunk := range slices.Chunk(keys, 64) {
+		groups := make(map[string][]string)
+		if len(s.addrs) == 1 {
+			groups[s.addrs[0]] = make([]string, 0, len(chunk))
+		}
+		for _, key := range chunk {
+			full := s.cacheKey(key)
+			addr, err := s.keyAddr(full)
+			if err != nil {
+				return err
+			}
+			groups[addr] = append(groups[addr], full)
+		}
+		for addr, group := range groups {
+			if err := s.deleteBatch(ctx, addr, group); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }
 
-// DeleteMany removes every requested key under the store's namespace.
-func (s *store) DeleteMany(ctx context.Context, keys ...string) error {
+// deleteBatch only recycles the socket after consuming every reply in order.
+func (s *store) deleteBatch(ctx context.Context, addr string, keys []string) error {
+	mc, release, err := s.acquire(ctx, addr)
+	if err != nil {
+		return err
+	}
+	bad := true
+	defer func() { release(bad) }()
+	var commands strings.Builder
+	n := len("delete \r\n") * len(keys)
 	for _, key := range keys {
-		if err := s.Delete(ctx, key); err != nil {
+		n += len(key)
+	}
+	commands.Grow(n)
+	for _, key := range keys {
+		commands.WriteString("delete ")
+		commands.WriteString(key)
+		commands.WriteString("\r\n")
+	}
+	if _, err := io.WriteString(mc.conn, commands.String()); err != nil {
+		return err
+	}
+	for range keys {
+		line, err := mc.reader.ReadSlice('\n')
+		if err != nil {
 			return err
 		}
+		if string(line) != "DELETED\r\n" && string(line) != "NOT_FOUND\r\n" {
+			return fmt.Errorf("memcached delete failed: %s", bytes.TrimSpace(line))
+		}
 	}
+	bad = false
 	return nil
 }
 
@@ -461,12 +499,20 @@ func (s *store) serverCommand(ctx context.Context, addr, command, expected strin
 
 // acquireKey validates the wire key and routes every operation to the same peer.
 func (s *store) acquireKey(ctx context.Context, key string) (*memcachedConn, func(bool), error) {
-	full := s.cacheKey(key)
+	addr, err := s.keyAddr(s.cacheKey(key))
+	if err != nil {
+		return nil, nil, err
+	}
+	return s.acquire(ctx, addr)
+}
+
+// keyAddr keeps single and pipelined operations on the same validated wire key.
+func (s *store) keyAddr(full string) (string, error) {
 	if len(full) > 250 || strings.IndexFunc(full, func(r rune) bool { return r <= ' ' || r == 0x7f }) >= 0 {
-		return nil, nil, errors.New("memcached key must fit within 250 bytes and contain no whitespace or control characters")
+		return "", errors.New("memcached key must fit within 250 bytes and contain no whitespace or control characters")
 	}
 	addr := s.addrs[int(uint64(crc32.ChecksumIEEE([]byte(full)))%uint64(len(s.addrs)))]
-	return s.acquire(ctx, addr)
+	return addr, nil
 }
 
 // acquire sets an operation deadline on each socket, including pooled sockets.
@@ -485,6 +531,9 @@ func (s *store) acquire(ctx context.Context, addr string) (*memcachedConn, func(
 	if err := mc.conn.SetDeadline(deadline); err != nil {
 		s.release(mc, true)
 		return nil, nil, err
+	}
+	if ctx.Done() == nil {
+		return mc, func(bad bool) { s.release(mc, bad) }, nil
 	}
 	done := make(chan struct{})
 	stop := context.AfterFunc(ctx, func() {

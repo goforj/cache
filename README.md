@@ -362,7 +362,7 @@ Pass context directly to operations such as `c.Get[int](ctx, key)` and `c.Delete
 | **Memoization** | [NewMemoStore](#newmemostore) |
 | **Observability** | [OnCacheOp](#observerfunc-oncacheop) · [WithObserver](#cache-withobserver) |
 | **Rate Limiting** | [RateLimit](#cache-ratelimit) |
-| **Read Through** | [Cache.Remember](#cache-remember) · [Cache.RememberStale](#cache-rememberstale) · [RememberBytes](#cache-rememberbytes) · [RememberStaleBytes](#cache-rememberstalebytes) |
+| **Read Through** | [Cache.Remember](#cache-remember) · [Cache.RememberStale](#cache-rememberstale) · [RememberBytes](#cache-rememberbytes) · [RememberStaleBytes](#cache-rememberstalebytes) · [WithCoalescing](#cache-withcoalescing) |
 | **Reads** | [BatchGetBytes](#cache-batchgetbytes) · [Cache.Get](#cache-get) · [Cache.GetJSON](#cache-getjson) · [GetBytes](#cache-getbytes) · [GetString](#cache-getstring) · [ListPage](#listpage) |
 | **Refresh Ahead** | [Cache.RefreshAhead](#cache-refreshahead) · [Cache.RefreshAheadValueWithCodec](#cache-refreshaheadvaluewithcodec) · [RefreshAheadBytes](#cache-refreshaheadbytes) |
 | **Testing Helpers** | [AssertCalled](#fake-assertcalled) · [AssertNotCalled](#fake-assertnotcalled) · [AssertTotal](#fake-asserttotal) · [Cache](#fake-cache) · [Count](#fake-count) · [New](#new) · [Reset](#fake-reset) · [Total](#fake-total) |
@@ -1017,6 +1017,22 @@ body, usedStale, err := c.RememberStaleBytes(ctx, "profile:42", time.Minute, 10*
 	return []byte(`{"name":"Ada"}`), nil
 })
 fmt.Println(err == nil, usedStale, len(body) > 0)
+```
+
+### <a id="cache-withcoalescing"></a>WithCoalescing
+
+WithCoalescing returns a copy that shares concurrent Remember misses within this process.
+Reuse the returned cache. The first caller supplies the loader, context and TTL.
+Other callers can cancel their own wait. Use the same codec for a key and never
+request the same key recursively from its loader. Stale loads form a separate group.
+
+```go
+c := cache.NewMemory().WithCoalescing()
+name, err := c.Remember[string](context.Background(), "user:42", time.Minute, func() (string, error) {
+	return "Ada", nil
+})
+fmt.Println(name, err)
+// Ada <nil>
 ```
 
 ## Reads
