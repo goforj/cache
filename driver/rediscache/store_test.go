@@ -3,10 +3,13 @@ package rediscache
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/gomodule/redigo/redis"
 	"goforj.dev/cache/cachecore"
 	"goforj.dev/cache/cachetest"
 )
@@ -223,6 +226,7 @@ func TestGetMissing(t *testing.T) {
 func TestExpireError(t *testing.T) {
 	ctx := context.Background()
 	client := newTestClient(t)
+	client.evalErr = redis.Error("ERR unknown command 'EVAL'")
 	client.fail = "PEXPIRE"
 	store := New(Config{Client: client, BaseConfig: cachecore.BaseConfig{Prefix: "pfx"}})
 	if _, err := store.Increment(ctx, "k", 1, time.Second); err == nil {
@@ -248,6 +252,7 @@ func TestErrorPropagation(t *testing.T) {
 	}
 
 	client = newTestClient(t)
+	client.evalErr = redis.Error("ERR unknown command 'EVAL'")
 	client.fail = "INCRBY"
 	store = New(Config{Client: client, BaseConfig: cachecore.BaseConfig{Prefix: "pfx"}})
 	if _, err := store.Increment(ctx, "k", 1, time.Second); err == nil {
@@ -359,5 +364,108 @@ func TestLeasePrecision(t *testing.T) {
 	}
 	if ttl := client.srv.TTL("app:lease"); ttl != 2*time.Millisecond {
 		t.Fatalf("lease TTL = %v", ttl)
+	}
+}
+
+// TestIncrementNeverReplays prevents double increments after a lost response or partial script failure.
+func TestIncrementNeverReplays(t *testing.T) {
+	for _, failure := range []error{errors.New("connection reset"), redis.Error("NOPERM counter expiry denied"), redis.Error("ERR script failed after INCRBY")} {
+		client := newTestClient(t)
+		client.evalErr = failure
+		s := New(Config{Client: client})
+		if _, err := s.Increment(context.Background(), "count", 1, 0); !errors.Is(err, failure) || client.srv.Exists("app:count") {
+			t.Fatalf("unexpected retry for %v: %v", failure, err)
+		}
+	}
+}
+
+// TestCommandCancellation keeps empty-context speedups from bypassing request cancellation.
+func TestCommandCancellation(t *testing.T) {
+	client := newTestClient(t)
+	s := New(Config{Addr: client.srv.Addr()})
+	if err := s.Set(context.Background(), "key", []byte("before"), 0); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := s.Set(ctx, "key", []byte("after"), 0); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled set: %v", err)
+	}
+	if got := mustRead(t, client, "app:key"); got != "before" {
+		t.Fatalf("canceled write stored %q", got)
+	}
+}
+
+// TestMetadataBatches checks filtering, pagination and zero-length values across pipeline boundaries.
+func TestMetadataBatches(t *testing.T) {
+	client := newTestClient(t)
+	s := New(Config{Client: client}).(*store)
+	const count = 260
+	for i := range count {
+		if err := client.srv.Set(fmt.Sprintf("app:page%03d", i), strings.Repeat("x", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := client.srv.Lpush("app:page010x", "z"); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.srv.Set("app:aaa", "other"); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []int{0, 50, 100, 150, 250, count} {
+		page, err := s.ListPage(t.Context(), cachecore.ListPageOptions{Query: "page", Cursor: strconv.Itoa(n), Limit: 50})
+		if err != nil || len(page.Entries) != min(50, count-n) || page.HasMore != (n+50 < count) {
+			t.Fatalf("offset %d: %+v, %v", n, page, err)
+		}
+		for i, e := range page.Entries {
+			if e.SizeBytes != i+n || e.Key != fmt.Sprintf("page%03d", i+n) {
+				t.Fatalf("wrong metadata %+v at %d", e, i+n)
+			}
+		}
+	}
+	sizes, err := s.pageSizes(t.Context(), []string{"app:page000", "app:expired"})
+	if err != nil || len(sizes) != 2 || sizes[0] != 0 || sizes[1] != -1 {
+		t.Fatalf("empty and missing: %v, %v", sizes, err)
+	}
+	client.fail = "GET"
+	if _, err := s.ListPage(t.Context(), cachecore.ListPageOptions{}); err == nil {
+		t.Fatal("ignored metadata read error")
+	}
+	if _, err := s.ListPage(t.Context(), cachecore.ListPageOptions{Query: "page1"}); err != nil {
+		t.Fatalf("unexpected GET for a nonempty value: %v", err)
+	}
+}
+
+// TestMetadataFailures prevents partial pipeline responses from masquerading as a complete page.
+func TestMetadataFailures(t *testing.T) {
+	for _, failure := range []string{"STRLEN", "drain", "short"} {
+		t.Run(failure, func(t *testing.T) {
+			client := newTestClient(t)
+			client.fail = failure
+			s := New(Config{Client: client}).(*store)
+			if err := client.srv.Set("app:k", "value"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.ListPage(t.Context(), cachecore.ListPageOptions{}); err == nil {
+				t.Fatal("expected pipeline failure")
+			}
+		})
+	}
+	client := newTestClient(t)
+	s := New(Config{Client: client}).(*store)
+	_ = client.Close()
+	if _, err := s.pageSizes(t.Context(), []string{"app:k"}); err == nil {
+		t.Fatal("closed pool accepted")
+	}
+}
+
+// TestCounterWithoutScripting preserves existing deployments restricted to native counter operations.
+func TestCounterWithoutScripting(t *testing.T) {
+	client := newTestClient(t)
+	client.evalErr = redis.Error("NOPERM this user has no permissions to run the 'eval' command")
+	s := New(Config{Client: client})
+	got, err := s.Increment(t.Context(), "k", 7, time.Minute)
+	if err != nil || got != 7 || client.srv.TTL("app:k") != time.Minute {
+		t.Fatalf("increment=%d err=%v ttl=%v", got, err, client.srv.TTL("app:k"))
 	}
 }
