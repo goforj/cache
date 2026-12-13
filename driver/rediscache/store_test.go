@@ -318,3 +318,33 @@ func TestClosedPool(t *testing.T) {
 		t.Fatalf("Get returned %v, %v", ok, err)
 	}
 }
+
+// TestInspectRedisNamespace exercises paginated scans without exposing keys outside the configured prefix.
+func TestInspectRedisNamespace(t *testing.T) {
+	client := newTestClient(t)
+	s := New(Config{Client: client}).(*store)
+	if !s.Capabilities().CanList {
+		t.Fatal("listing unavailable")
+	}
+	for _, key := range []string{"app:b", "app:a", "other:c"} {
+		if err := client.srv.Set(key, "value"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx := t.Context()
+	page, err := s.ListPage(ctx, cachecore.ListPageOptions{Limit: 1})
+	if err != nil || len(page.Entries) != 1 || page.Entries[0].Key != "a" || !page.HasMore {
+		t.Fatalf("first page = %+v, %v", page, err)
+	}
+	last, err := s.ListPage(ctx, cachecore.ListPageOptions{Limit: 1, Cursor: page.NextCursor})
+	if err != nil || len(last.Entries) != 1 || last.Entries[0].Key != "b" || last.HasMore {
+		t.Fatalf("last page = %+v, %v", last, err)
+	}
+	if _, err := s.ListPage(ctx, cachecore.ListPageOptions{Cursor: "!"}); err == nil {
+		t.Fatal("invalid cursor accepted")
+	}
+	client.fail = "SCAN"
+	if _, err := s.ListPage(ctx, cachecore.ListPageOptions{}); err == nil {
+		t.Fatal("missing scan failure")
+	}
+}
