@@ -1,6 +1,6 @@
 module goforj.dev/cache/driver/rediscache
 
-go 1.26.0
+go 1.24.4
 
 require (
 	goforj.dev/cache/cachecore v0.8.0

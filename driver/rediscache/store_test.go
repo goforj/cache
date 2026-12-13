@@ -3,7 +3,6 @@ package rediscache
 import (
 	"context"
 	"errors"
-
 	"strings"
 	"testing"
 	"time"
@@ -290,4 +289,32 @@ func TestStoreContractWithStubClient(t *testing.T) {
 		TTL:      50 * time.Millisecond,
 		TTLWait:  120 * time.Millisecond,
 	})
+}
+
+// TestLiteralNamespace ensures glob characters never broaden a destructive scan.
+func TestLiteralNamespace(t *testing.T) {
+	client := newTestClient(t)
+	store := New(Config{Client: client, BaseConfig: cachecore.BaseConfig{Prefix: "tenant*"}})
+	if err := store.Set(t.Context(), "entry", []byte("mine"), time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.srv.Set("tenantB:entry", "theirs"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Flush(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if client.srv.Exists("tenant*:entry") || !client.srv.Exists("tenantB:entry") {
+		t.Fatalf("unexpected keys %v", client.srv.Keys())
+	}
+}
+
+// TestClosedPool ensures pool errors never turn into ordinary cache misses.
+func TestClosedPool(t *testing.T) {
+	client := newTestClient(t)
+	store := New(Config{Client: client})
+	_ = client.Close()
+	if _, ok, err := store.Get(t.Context(), "missing"); err == nil || ok {
+		t.Fatalf("Get returned %v, %v", ok, err)
+	}
 }

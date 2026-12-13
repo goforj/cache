@@ -5,7 +5,6 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
-
 	"strings"
 	"time"
 
@@ -94,9 +93,22 @@ func New(cfg Config) cachecore.Store {
 
 // newPool retains authentication and database selection for every new socket.
 func newPool(cfg Config) *redis.Pool {
-	return &redis.Pool{MaxIdle: 16, IdleTimeout: time.Minute, DialContext: func(ctx context.Context) (redis.Conn, error) {
-		return redis.DialContext(ctx, "tcp", cfg.Addr, redis.DialUsername(cfg.Username), redis.DialPassword(cfg.Password), redis.DialDatabase(cfg.DB), redis.DialUseTLS(cfg.TLSConfig != nil), redis.DialTLSConfig(cfg.TLSConfig), redis.DialConnectTimeout(5*time.Second), redis.DialReadTimeout(redisReadTimeout), redis.DialWriteTimeout(redisWriteTimeout), redis.DialKeepAlive(redisKeepAlive))
-	}}
+	return &redis.Pool{
+		MaxIdle: 16, MaxActive: 64, Wait: true, IdleTimeout: time.Minute,
+		DialContext: func(ctx context.Context) (redis.Conn, error) {
+			return redis.DialContext(ctx, "tcp", cfg.Addr,
+				redis.DialUsername(cfg.Username),
+				redis.DialPassword(cfg.Password),
+				redis.DialDatabase(cfg.DB),
+				redis.DialUseTLS(cfg.TLSConfig != nil),
+				redis.DialTLSConfig(cfg.TLSConfig),
+				redis.DialConnectTimeout(5*time.Second),
+				redis.DialReadTimeout(redisReadTimeout),
+				redis.DialWriteTimeout(redisWriteTimeout),
+				redis.DialKeepAlive(redisKeepAlive),
+			)
+		},
+	}
 }
 
 // command avoids replaying mutations after a lost response.
@@ -224,7 +236,6 @@ func (s *store) DeleteMany(ctx context.Context, keys ...string) error {
 
 // Flush removes entries within the store's configured scope.
 func (s *store) Flush(ctx context.Context) error {
-
 	var cursor uint64
 	for {
 		keys, next, err := s.scan(ctx, cursor)
