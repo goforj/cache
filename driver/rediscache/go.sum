@@ -8,7 +8,7 @@ github.com/yuin/gopher-lua v1.1.1 h1:kYKnWBjvbNP4XLT3+bPEwAXJx262OhaHDWDVOPjL46M
 github.com/yuin/gopher-lua v1.1.1/go.mod h1:GBR0iDaNXjAgGg9zfCvksxSRnQx76gclCIb7kdAd1Pw=
 go.yaml.in/yaml/v3 v3.0.5 h1:N6y/pJk8buWs9NY5ERU2HSMfm+IuD/OtfdAnq6kESPw=
 go.yaml.in/yaml/v3 v3.0.5/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=
-goforj.dev/cache/cachecore v0.8.0 h1:/3XHArtAVUD1JuuefnU43cOHfdyhpRcMWwrNiEkaYNs=
-goforj.dev/cache/cachecore v0.8.0/go.mod h1:o/XV6YH5qZ+diy0dZS41OR7JCEAPXj8nvTEjh8vM8og=
-goforj.dev/cache/cachetest v0.8.0 h1:q1DcuGuYkkG/GffatnfF1qLi4NXPv8u1HM+hoHRiDHQ=
-goforj.dev/cache/cachetest v0.8.0/go.mod h1:GS5GE6Upf6LzS3x6dLQuqULt49Z4mW7oST7MDCUZIpI=
+goforj.dev/cache/cachecore v0.9.0 h1:CmjAqUlrPXJHHjbkhFC0lAHf7jlHoSZWZSlcyfRqnZ4=
+goforj.dev/cache/cachecore v0.9.0/go.mod h1:o/XV6YH5qZ+diy0dZS41OR7JCEAPXj8nvTEjh8vM8og=
+goforj.dev/cache/cachetest v0.9.0 h1:s8RyiHTs+rVSpYEknI0mV7yODmmCxFps2s3rgj8FlVA=
+goforj.dev/cache/cachetest v0.9.0/go.mod h1:tnw6sKvu+De9nwXqLa8HnMdSPOouM4uNXlLtJtjBd5Y=
