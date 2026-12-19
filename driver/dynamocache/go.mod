@@ -7,7 +7,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/config v1.33.26
 	github.com/aws/aws-sdk-go-v2/credentials v1.21.7
 	github.com/aws/aws-sdk-go-v2/service/dynamodb v1.74.4
-	goforj.dev/cache/cachecore v0.10.1
+	goforj.dev/cache/cachecore v0.10.2
 )
 
 require (

@@ -3,9 +3,9 @@ module goforj.dev/cache/driver/sqlitecache
 go 1.25.0
 
 require (
-	goforj.dev/cache/cachecore v0.10.1
-	goforj.dev/cache/cachetest v0.10.1
-	goforj.dev/cache/driver/sqlcore v0.10.1
+	goforj.dev/cache/cachecore v0.10.2
+	goforj.dev/cache/cachetest v0.10.2
+	goforj.dev/cache/driver/sqlcore v0.10.2
 	modernc.org/sqlite v1.59.0
 )
 

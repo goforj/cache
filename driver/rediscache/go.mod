@@ -3,8 +3,8 @@ module goforj.dev/cache/driver/rediscache
 go 1.24.4
 
 require (
-	goforj.dev/cache/cachecore v0.10.1
-	goforj.dev/cache/cachetest v0.10.1
+	goforj.dev/cache/cachecore v0.10.2
+	goforj.dev/cache/cachetest v0.10.2
 )
 
 require (
