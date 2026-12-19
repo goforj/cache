@@ -8,6 +8,7 @@ import (
 
 	"goforj.dev/cache"
 	"goforj.dev/cache/cachecore"
+	"goforj.dev/cache/internal/memory"
 )
 
 // Op identifies a cache operation for assertions.
@@ -40,15 +41,23 @@ type Fake struct {
 	mu     sync.Mutex
 }
 
-// New creates a Fake using an in-memory store.
+// New creates an isolated cache. Entries expire on access without a background
+// goroutine. Create the fake inside synctest.Test to advance TTLs with virtual time.
 // @group Testing Helpers
 // Example:
 //
-//	f := cachefake.New()
-//	c := f.Cache()
-//	_ = c.SetString(context.Background(), "settings:mode", "dark", 0)
+//	synctest.Test(t, func(t *testing.T) {
+//		c := cachefake.New().Cache()
+//		if err := c.SetString(t.Context(), "theme", "dark", time.Hour); err != nil {
+//			t.Fatal(err)
+//		}
+//		synctest.Sleep(2 * time.Hour)
+//		if _, found, err := c.GetString(t.Context(), "theme"); err != nil || found {
+//			t.Fatalf("expected an expired entry, found=%v, err=%v", found, err)
+//		}
+//	})
 func New() *Fake {
-	store := &countingStore{inner: cache.NewMemoryStore(context.Background())}
+	store := &countingStore{inner: memory.New(memory.DefaultTTL, 0)}
 	f := &Fake{
 		cache:  cache.NewCache(store),
 		counts: make(map[Op]map[string]int),
@@ -63,16 +72,25 @@ func New() *Fake {
 //
 //	f := cachefake.New()
 //	c := f.Cache()
-//	_, _, _ = c.GetBytes(context.Background(), "settings:mode")
+//	if _, found, err := c.GetString(t.Context(), "theme"); err != nil || found {
+//		t.Fatalf("expected a cache miss, found=%v, err=%v", found, err)
+//	}
+//	f.AssertCalled(t, cachefake.OpGet, "theme", 1)
 func (f *Fake) Cache() *cache.Cache { return f.cache }
 
-// Reset clears recorded counts.
+// Reset clears operation counts and keeps cached values.
 // @group Testing Helpers
 // Example:
 //
 //	f := cachefake.New()
-//	_ = f.Cache().SetString(context.Background(), "settings:mode", "dark", 0)
+//	if err := f.Cache().SetString(t.Context(), "theme", "dark", time.Hour); err != nil {
+//		t.Fatal(err)
+//	}
 //	f.Reset()
+//	f.AssertTotal(t, cachefake.OpSet, 0)
+//	if value, found, err := f.Cache().GetString(t.Context(), "theme"); err != nil || !found || value != "dark" {
+//		t.Fatal("reset should keep cached values")
+//	}
 func (f *Fake) Reset() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -84,10 +102,10 @@ func (f *Fake) Reset() {
 // Example:
 //
 //	f := cachefake.New()
-//	c := f.Cache()
-//	_ = c.SetString(context.Background(), "settings:mode", "dark", 0)
-//	t := &testing.T{}
-//	f.AssertCalled(t, cachefake.OpSet, "settings:mode", 1)
+//	if err := f.Cache().SetString(t.Context(), "theme", "dark", time.Hour); err != nil {
+//		t.Fatal(err)
+//	}
+//	f.AssertCalled(t, cachefake.OpSet, "theme", 1)
 func (f *Fake) AssertCalled(t *testing.T, op Op, key string, times int) {
 	t.Helper()
 	if got := f.Count(op, key); got != times {
@@ -100,8 +118,10 @@ func (f *Fake) AssertCalled(t *testing.T, op Op, key string, times int) {
 // Example:
 //
 //	f := cachefake.New()
-//	t := &testing.T{}
-//	f.AssertNotCalled(t, cachefake.OpDelete, "settings:mode")
+//	if err := f.Cache().SetString(t.Context(), "theme", "dark", time.Hour); err != nil {
+//		t.Fatal(err)
+//	}
+//	f.AssertNotCalled(t, cachefake.OpDelete, "theme")
 func (f *Fake) AssertNotCalled(t *testing.T, op Op, key string) {
 	t.Helper()
 	if got := f.Count(op, key); got != 0 {
@@ -114,10 +134,11 @@ func (f *Fake) AssertNotCalled(t *testing.T, op Op, key string) {
 // Example:
 //
 //	f := cachefake.New()
-//	c := f.Cache()
-//	_ = c.Delete(context.Background(), "a")
-//	_ = c.Delete(context.Background(), "b")
-//	t := &testing.T{}
+//	for _, key := range []string{"theme", "locale"} {
+//		if err := f.Cache().Delete(t.Context(), key); err != nil {
+//			t.Fatal(err)
+//		}
+//	}
 //	f.AssertTotal(t, cachefake.OpDelete, 2)
 func (f *Fake) AssertTotal(t *testing.T, op Op, times int) {
 	t.Helper()
@@ -131,10 +152,12 @@ func (f *Fake) AssertTotal(t *testing.T, op Op, times int) {
 // Example:
 //
 //	f := cachefake.New()
-//	c := f.Cache()
-//	_ = c.SetString(context.Background(), "settings:mode", "dark", 0)
-//	n := f.Count(cachefake.OpSet, "settings:mode")
-//	_ = n
+//	if err := f.Cache().SetString(t.Context(), "theme", "dark", time.Hour); err != nil {
+//		t.Fatal(err)
+//	}
+//	if got := f.Count(cachefake.OpSet, "theme"); got != 1 {
+//		t.Fatalf("theme writes = %d, want 1", got)
+//	}
 func (f *Fake) Count(op Op, key string) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -149,11 +172,14 @@ func (f *Fake) Count(op Op, key string) int {
 // Example:
 //
 //	f := cachefake.New()
-//	c := f.Cache()
-//	_ = c.Delete(context.Background(), "a")
-//	_ = c.Delete(context.Background(), "b")
-//	n := f.Total(cachefake.OpDelete)
-//	_ = n
+//	for _, key := range []string{"theme", "locale"} {
+//		if err := f.Cache().Delete(t.Context(), key); err != nil {
+//			t.Fatal(err)
+//		}
+//	}
+//	if got := f.Total(cachefake.OpDelete); got != 2 {
+//		t.Fatalf("deletes = %d, want 2", got)
+//	}
 func (f *Fake) Total(op Op) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -176,7 +202,7 @@ func (f *Fake) record(op Op, key string) {
 
 // countingStore wraps a Store to record calls.
 type countingStore struct {
-	inner   cachecore.Store
+	inner   *memory.Store
 	onCount func(Op, string)
 }
 
@@ -204,6 +230,18 @@ func (s *countingStore) Set(ctx context.Context, key string, val []byte, ttl tim
 func (s *countingStore) Add(ctx context.Context, key string, val []byte, ttl time.Duration) (bool, error) {
 	s.bump(OpAdd, key)
 	return s.inner.Add(ctx, key, val, ttl)
+}
+
+// LockAcquire counts attempted adds while preserving the memory store's ownership checks.
+func (s *countingStore) LockAcquire(ctx context.Context, key string, owner []byte, ttl time.Duration) (bool, error) {
+	s.bump(OpAdd, key)
+	return s.inner.LockAcquire(ctx, key, owner, ttl)
+}
+
+// LockRelease keeps stale handles from deleting a successor's lock.
+func (s *countingStore) LockRelease(ctx context.Context, key string, owner []byte) (bool, error) {
+	s.bump(OpDelete, key)
+	return s.inner.LockRelease(ctx, key, owner)
 }
 
 // Increment atomically adds delta while preserving the store's TTL contract.

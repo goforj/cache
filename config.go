@@ -6,11 +6,12 @@ import (
 	"time"
 
 	"goforj.dev/cache/cachecore"
+	"goforj.dev/cache/internal/memory"
 )
 
 const (
 	defaultCachePrefix           = "app"
-	defaultCacheTTL              = 5 * time.Minute
+	defaultCacheTTL              = memory.DefaultTTL
 	defaultMemoryCleanupInterval = 10 * time.Minute
 )
 

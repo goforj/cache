@@ -10,7 +10,7 @@ trap 'rm -f "$PROFILE"' EXIT
 
 cd "$ROOT_DIR"
 GOCACHE="$GOCACHE_DIR" GOMODCACHE="$GOMODCACHE_DIR" \
-  go test -coverprofile="$PROFILE" .
+  go test -coverpkg=.,./internal/memory -coverprofile="$PROFILE" . ./internal/memory
 
 coverage="$(go tool cover -func="$PROFILE" | awk '$1 == "total:" { gsub(/%/, "", $3); print $3 }')"
 if [[ -z "$coverage" ]]; then

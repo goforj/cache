@@ -105,7 +105,7 @@ jobs:
       - name: Verify examples build and the quick start runs
         run: |
           cd examples
-          GOWORK=off go test ./... -run 'TestExamplesBuild|TestQuickStartOutput' -count=1 -v
+          GOWORK=off go test ./... -run 'TestExamplesBuild|TestQuickStartOutput|TestCacheFakeExamples' -count=1 -v
 
       - name: Collect unit and integration coverage
         env:

@@ -102,27 +102,6 @@ func TestMemoStoreInspectorDelegation(t *testing.T) {
 	}
 }
 
-// TestMemoryStoreInspectorVariants verifies metadata sizing and invalid cursor handling.
-func TestMemoryStoreInspectorVariants(t *testing.T) {
-	store := newMemoryStore(0, 0).(*memoryStore)
-	store.cache.Set("string", "value", -1)
-	store.cache.Set("other", struct{}{}, -1)
-
-	page, err := store.ListPage(context.Background(), cachecore.ListPageOptions{})
-	if err != nil {
-		t.Fatalf("ListPage() error = %v", err)
-	}
-	if len(page.Entries) != 2 || page.Entries[1].Key != "string" || page.Entries[1].SizeBytes != len("value") {
-		t.Fatalf("ListPage() = %+v", page)
-	}
-	if page.Entries[0].ExpiresAt != nil || page.Entries[1].ExpiresAt != nil {
-		t.Fatalf("non-expiring entries reported expiration: %+v", page.Entries)
-	}
-	if _, err := store.ListPage(context.Background(), cachecore.ListPageOptions{Cursor: "invalid"}); err == nil {
-		t.Fatal("ListPage() accepted an invalid cursor")
-	}
-}
-
 // TestFileStoreInspectorMissingDirectory verifies browsing a removed cache directory is an empty success.
 func TestFileStoreInspectorMissingDirectory(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "missing")
@@ -231,7 +210,7 @@ func TestBundledLockStoreCapabilityBranches(t *testing.T) {
 	ctx := context.Background()
 	owner := []byte("owner")
 
-	memory := newMemoryStore(time.Minute, time.Minute).(*memoryStore)
+	memory := newMemoryStore(time.Minute, time.Minute).(lockStore)
 	if released, err := memory.LockRelease(ctx, "memory", owner); err != nil || released {
 		t.Fatalf("missing memory LockRelease() = %v, %v", released, err)
 	}
@@ -433,22 +412,5 @@ func TestFileStoreFailureAndLegacyBranches(t *testing.T) {
 	}
 	if _, err := fileStore.ListPage(ctx, cachecore.ListPageOptions{}); err == nil {
 		t.Fatal("ListPage() accepted a regular file as its directory")
-	}
-}
-
-// TestMemoryStoreAdditionalNumericVariants verifies historical string and int counter representations.
-func TestMemoryStoreAdditionalNumericVariants(t *testing.T) {
-	store := newMemoryStore(0, 0).(*memoryStore)
-	store.cache.Set("bad-string", "not-a-number", time.Minute)
-	if _, _, err := store.readInt64("bad-string"); err == nil {
-		t.Fatal("readInt64 accepted a malformed string")
-	}
-	store.cache.Set("int", int(12), time.Minute)
-	if value, ok, err := store.readInt64("int"); err != nil || !ok || value != 12 {
-		t.Fatalf("readInt64(int) = %d, %v, %v", value, ok, err)
-	}
-	store.cache.Set("uint16", uint16(13), time.Minute)
-	if value, ok, err := store.readInt64("uint16"); err != nil || !ok || value != 13 {
-		t.Fatalf("readInt64(uint16) = %d, %v, %v", value, ok, err)
 	}
 }

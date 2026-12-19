@@ -1,4 +1,5 @@
-package cache
+// Package memory shares the in-process store between production and test caches.
+package memory
 
 import (
 	"bytes"
@@ -10,42 +11,44 @@ import (
 	"sync"
 	"time"
 
-	gocache "github.com/patrickmn/go-cache"
+	"github.com/patrickmn/go-cache"
 	"goforj.dev/cache/cachecore"
 )
 
-type memoryStore struct {
-	cache      *gocache.Cache
+// DefaultTTL applies when a write omits its expiration.
+const DefaultTTL = 5 * time.Minute
+
+// Store owns the entries and lock state of one memory cache.
+type Store struct {
+	cache      *cache.Cache
 	defaultTTL time.Duration
 	mu         sync.Mutex
 }
 
-// newMemoryStore normalizes timing defaults before constructing the third-party in-memory engine.
-func newMemoryStore(defaultTTL, cleanupInterval time.Duration) cachecore.Store {
+// New starts a periodic sweep only when cleanupInterval is positive.
+// Expiration on access works independently of the sweep.
+func New(defaultTTL, cleanupInterval time.Duration) *Store {
 	if defaultTTL <= 0 {
-		defaultTTL = defaultCacheTTL
+		defaultTTL = DefaultTTL
 	}
-	if cleanupInterval <= 0 {
-		cleanupInterval = defaultMemoryCleanupInterval
-	}
-	return &memoryStore{
-		cache:      gocache.New(defaultTTL, cleanupInterval),
+	return &Store{
+		cache:      cache.New(defaultTTL, cleanupInterval),
 		defaultTTL: defaultTTL,
 	}
 }
 
 // Driver identifies the backend for diagnostics and capability-specific behavior.
-func (s *memoryStore) Driver() cachecore.Driver {
+func (s *Store) Driver() cachecore.Driver {
 	return cachecore.DriverMemory
 }
 
 // Ready verifies that the backend can serve cache operations.
-func (s *memoryStore) Ready(context.Context) error {
+func (s *Store) Ready(context.Context) error {
 	return nil
 }
 
 // Get returns an owned copy of a stored value and distinguishes misses from failures.
-func (s *memoryStore) Get(_ context.Context, key string) ([]byte, bool, error) {
+func (s *Store) Get(_ context.Context, key string) ([]byte, bool, error) {
 	item, ok := s.cache.Get(key)
 	if !ok {
 		return nil, false, nil
@@ -60,7 +63,7 @@ func (s *memoryStore) Get(_ context.Context, key string) ([]byte, bool, error) {
 }
 
 // Set stores an owned copy of a value using the requested or default TTL.
-func (s *memoryStore) Set(_ context.Context, key string, value []byte, ttl time.Duration) error {
+func (s *Store) Set(_ context.Context, key string, value []byte, ttl time.Duration) error {
 	if ttl <= 0 {
 		ttl = s.defaultTTL
 	}
@@ -71,7 +74,7 @@ func (s *memoryStore) Set(_ context.Context, key string, value []byte, ttl time.
 }
 
 // Add stores a value only when the key is currently absent.
-func (s *memoryStore) Add(_ context.Context, key string, value []byte, ttl time.Duration) (bool, error) {
+func (s *Store) Add(_ context.Context, key string, value []byte, ttl time.Duration) (bool, error) {
 	if ttl <= 0 {
 		ttl = s.defaultTTL
 	}
@@ -91,14 +94,14 @@ func (s *memoryStore) Add(_ context.Context, key string, value []byte, ttl time.
 }
 
 // LockAcquire atomically records owner when key is absent.
-func (s *memoryStore) LockAcquire(ctx context.Context, key string, owner []byte, ttl time.Duration) (bool, error) {
+func (s *Store) LockAcquire(ctx context.Context, key string, owner []byte, ttl time.Duration) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.Add(ctx, key, owner, ttl)
 }
 
 // LockRelease deletes key only while it still belongs to owner.
-func (s *memoryStore) LockRelease(_ context.Context, key string, owner []byte) (bool, error) {
+func (s *Store) LockRelease(_ context.Context, key string, owner []byte) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	body, ok := s.cache.Get(key)
@@ -114,7 +117,7 @@ func (s *memoryStore) LockRelease(_ context.Context, key string, owner []byte) (
 }
 
 // Increment atomically adds delta while preserving the store's TTL contract.
-func (s *memoryStore) Increment(_ context.Context, key string, delta int64, ttl time.Duration) (int64, error) {
+func (s *Store) Increment(_ context.Context, key string, delta int64, ttl time.Duration) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -131,18 +134,18 @@ func (s *memoryStore) Increment(_ context.Context, key string, delta int64, ttl 
 }
 
 // Decrement atomically subtracts delta while preserving the store's TTL contract.
-func (s *memoryStore) Decrement(ctx context.Context, key string, delta int64, ttl time.Duration) (int64, error) {
+func (s *Store) Decrement(ctx context.Context, key string, delta int64, ttl time.Duration) (int64, error) {
 	return s.Increment(ctx, key, -delta, ttl)
 }
 
 // Delete removes a key and treats an existing miss as success.
-func (s *memoryStore) Delete(_ context.Context, key string) error {
+func (s *Store) Delete(_ context.Context, key string) error {
 	s.cache.Delete(key)
 	return nil
 }
 
 // DeleteMany removes every requested key under the store's namespace.
-func (s *memoryStore) DeleteMany(_ context.Context, keys ...string) error {
+func (s *Store) DeleteMany(_ context.Context, keys ...string) error {
 	for _, key := range keys {
 		s.cache.Delete(key)
 	}
@@ -150,13 +153,13 @@ func (s *memoryStore) DeleteMany(_ context.Context, keys ...string) error {
 }
 
 // Flush removes entries within the store's configured scope.
-func (s *memoryStore) Flush(_ context.Context) error {
+func (s *Store) Flush(_ context.Context) error {
 	s.cache.Flush()
 	return nil
 }
 
 // Capabilities reports the optional inspection operations supported by the store.
-func (s *memoryStore) Capabilities() cachecore.InspectorCapabilities {
+func (s *Store) Capabilities() cachecore.InspectorCapabilities {
 	return cachecore.InspectorCapabilities{
 		CanList:   true,
 		CanRead:   true,
@@ -166,7 +169,7 @@ func (s *memoryStore) Capabilities() cachecore.InspectorCapabilities {
 }
 
 // ListPage returns a filtered, deterministic page of inspectable cache entries.
-func (s *memoryStore) ListPage(_ context.Context, opts cachecore.ListPageOptions) (cachecore.ListPageResult, error) {
+func (s *Store) ListPage(_ context.Context, opts cachecore.ListPageOptions) (cachecore.ListPageResult, error) {
 	offset, err := cachecore.DecodeOffsetCursor(opts.Cursor)
 	if err != nil {
 		return cachecore.ListPageResult{}, err
@@ -211,7 +214,7 @@ func (s *memoryStore) ListPage(_ context.Context, opts cachecore.ListPageOptions
 }
 
 // readInt64 accepts historical numeric representations while rejecting lossy conversions.
-func (s *memoryStore) readInt64(key string) (int64, bool, error) {
+func (s *Store) readInt64(key string) (int64, bool, error) {
 	body, ok := s.cache.Get(key)
 	if !ok {
 		return 0, false, nil
