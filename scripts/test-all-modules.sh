@@ -44,7 +44,7 @@ if [[ "$RUN_EXAMPLES_COMPILE" == "1" ]]; then
   echo "==> examples compile test"
   (
     cd examples
-    GOWORK=off GOCACHE="$GOCACHE_DIR" go test ./... -run '^TestExamplesBuild$'
+    GOWORK=off GOCACHE="$GOCACHE_DIR" go test ./... -run '^(TestExamplesBuild|TestCacheFakeExamples)$'
   )
 fi
 

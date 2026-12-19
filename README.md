@@ -1195,10 +1195,10 @@ AssertCalled verifies key was touched by op the expected number of times.
 
 ```go
 f := cachefake.New()
-c := f.Cache()
-_ = c.SetString(context.Background(), "settings:mode", "dark", 0)
-t := &testing.T{}
-f.AssertCalled(t, cachefake.OpSet, "settings:mode", 1)
+if err := f.Cache().SetString(t.Context(), "theme", "dark", time.Hour); err != nil {
+	t.Fatal(err)
+}
+f.AssertCalled(t, cachefake.OpSet, "theme", 1)
 ```
 
 ### <a id="fake-assertnotcalled"></a>AssertNotCalled
@@ -1207,8 +1207,10 @@ AssertNotCalled ensures key was never touched by op.
 
 ```go
 f := cachefake.New()
-t := &testing.T{}
-f.AssertNotCalled(t, cachefake.OpDelete, "settings:mode")
+if err := f.Cache().SetString(t.Context(), "theme", "dark", time.Hour); err != nil {
+	t.Fatal(err)
+}
+f.AssertNotCalled(t, cachefake.OpDelete, "theme")
 ```
 
 ### <a id="fake-asserttotal"></a>AssertTotal
@@ -1217,10 +1219,11 @@ AssertTotal ensures the total call count for an op matches times.
 
 ```go
 f := cachefake.New()
-c := f.Cache()
-_ = c.Delete(context.Background(), "a")
-_ = c.Delete(context.Background(), "b")
-t := &testing.T{}
+for _, key := range []string{"theme", "locale"} {
+	if err := f.Cache().Delete(t.Context(), key); err != nil {
+		t.Fatal(err)
+	}
+}
 f.AssertTotal(t, cachefake.OpDelete, 2)
 ```
 
@@ -1231,7 +1234,10 @@ Cache returns the cache facade to inject into code under test.
 ```go
 f := cachefake.New()
 c := f.Cache()
-_, _, _ = c.GetBytes(context.Background(), "settings:mode")
+if _, found, err := c.GetString(t.Context(), "theme"); err != nil || found {
+	t.Fatalf("expected a cache miss, found=%v, err=%v", found, err)
+}
+f.AssertCalled(t, cachefake.OpGet, "theme", 1)
 ```
 
 ### <a id="fake-count"></a>Count
@@ -1240,30 +1246,46 @@ Count returns calls for op+key.
 
 ```go
 f := cachefake.New()
-c := f.Cache()
-_ = c.SetString(context.Background(), "settings:mode", "dark", 0)
-n := f.Count(cachefake.OpSet, "settings:mode")
-_ = n
+if err := f.Cache().SetString(t.Context(), "theme", "dark", time.Hour); err != nil {
+	t.Fatal(err)
+}
+if got := f.Count(cachefake.OpSet, "theme"); got != 1 {
+	t.Fatalf("theme writes = %d, want 1", got)
+}
 ```
 
 ### <a id="new"></a>New
 
-New creates a Fake using an in-memory store.
+New creates an isolated cache. Entries expire on access without a background
+goroutine. Create the fake inside synctest.Test to advance TTLs with virtual time.
 
 ```go
-f := cachefake.New()
-c := f.Cache()
-_ = c.SetString(context.Background(), "settings:mode", "dark", 0)
+synctest.Test(t, func(t *testing.T) {
+	c := cachefake.New().Cache()
+	if err := c.SetString(t.Context(), "theme", "dark", time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Sleep(2 * time.Hour)
+	if _, found, err := c.GetString(t.Context(), "theme"); err != nil || found {
+		t.Fatalf("expected an expired entry, found=%v, err=%v", found, err)
+	}
+})
 ```
 
 ### <a id="fake-reset"></a>Reset
 
-Reset clears recorded counts.
+Reset clears operation counts and keeps cached values.
 
 ```go
 f := cachefake.New()
-_ = f.Cache().SetString(context.Background(), "settings:mode", "dark", 0)
+if err := f.Cache().SetString(t.Context(), "theme", "dark", time.Hour); err != nil {
+	t.Fatal(err)
+}
 f.Reset()
+f.AssertTotal(t, cachefake.OpSet, 0)
+if value, found, err := f.Cache().GetString(t.Context(), "theme"); err != nil || !found || value != "dark" {
+	t.Fatal("reset should keep cached values")
+}
 ```
 
 ### <a id="fake-total"></a>Total
@@ -1272,11 +1294,14 @@ Total returns total calls for an op across keys.
 
 ```go
 f := cachefake.New()
-c := f.Cache()
-_ = c.Delete(context.Background(), "a")
-_ = c.Delete(context.Background(), "b")
-n := f.Total(cachefake.OpDelete)
-_ = n
+for _, key := range []string{"theme", "locale"} {
+	if err := f.Cache().Delete(t.Context(), key); err != nil {
+		t.Fatal(err)
+	}
+}
+if got := f.Total(cachefake.OpDelete); got != 2 {
+	t.Fatalf("deletes = %d, want 2", got)
+}
 ```
 
 ## Writes

@@ -97,3 +97,31 @@ func TestReturnsError(t *testing.T) {
 		}
 	}
 }
+
+// TestFakeExamplesUseTestingT keeps assertion examples runnable as Go tests in a stable order.
+func TestFakeExamplesUseTestingT(t *testing.T) {
+	dir := t.TempDir()
+	tests := []*FuncDoc{
+		{Name: "Reset", Slug: "reset", Examples: []Example{{Code: "cachefake.New().Reset()"}}},
+		{Name: "Count", Slug: "count", Examples: []Example{{Code: "cachefake.New().AssertTotal(t, cachefake.OpSet, 0)"}}},
+	}
+	if err := writeFakeTests(dir, tests); err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(filepath.Join(dir, "cachefake_test.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := bytes.Index(body, []byte(`t.Run("Count", func(t *testing.T)`))
+	reset := bytes.Index(body, []byte(`t.Run("Reset", func(t *testing.T)`))
+	if count < 0 || reset <= count || !bytes.Contains(body, []byte(tests[0].Examples[0].Code)) {
+		t.Fatalf("missing or unordered examples:\n%s", body)
+	}
+	tests[0].Examples[0].Code = "invalid("
+	if err := writeFakeTests(dir, tests); err == nil {
+		t.Fatal("invalid snippet produced a test")
+	}
+	if err := writeFakeTests(filepath.Join(dir, "missing"), nil); err == nil {
+		t.Fatal("missing destination did not fail")
+	}
+}

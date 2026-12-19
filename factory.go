@@ -3,8 +3,10 @@ package cache
 import (
 	"context"
 	"errors"
+	"time"
 
 	"goforj.dev/cache/cachecore"
+	"goforj.dev/cache/internal/memory"
 )
 
 // newStoreForDriver keeps root-backed construction and shared shaping in one fail-closed path.
@@ -36,6 +38,14 @@ func newStoreForDriver(ctx context.Context, driver cachecore.Driver, cfg StoreCo
 		return &errorStore{driver: driver, err: err}
 	}
 	return wrapped
+}
+
+// newMemoryStore retains periodic eviction for application caches.
+func newMemoryStore(defaultTTL, cleanupInterval time.Duration) cachecore.Store {
+	if cleanupInterval <= 0 {
+		cleanupInterval = defaultMemoryCleanupInterval
+	}
+	return memory.New(defaultTTL, cleanupInterval)
 }
 
 // NewMemory creates an isolated in-process cache with the default settings.
