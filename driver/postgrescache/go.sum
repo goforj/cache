@@ -16,10 +16,10 @@ github.com/stretchr/testify v1.3.0/go.mod h1:M5WIy9Dh21IEIfnGCwXGc5bZfKNJtfHm1UV
 github.com/stretchr/testify v1.7.0/go.mod h1:6Fq8oRcR53rry900zMqJjRRixrwX3KX962/h/Wwjteg=
 github.com/stretchr/testify v1.11.1 h1:7s2iGBzp5EwR7/aIZr8ao5+dra3wiQyKjjFuvgVKu7U=
 github.com/stretchr/testify v1.11.1/go.mod h1:wZwfW3scLgRK+23gO65QZefKpKQRnfz6sD981Nm4B6U=
-goforj.dev/cache/cachecore v0.10.1 h1:DWpsaUU+TCe1DBi9pywfgrnoAptm93ueK0ONaGf6vXw=
-goforj.dev/cache/cachecore v0.10.1/go.mod h1:o/XV6YH5qZ+diy0dZS41OR7JCEAPXj8nvTEjh8vM8og=
-goforj.dev/cache/driver/sqlcore v0.10.1 h1:CpaZfuH3adOq3Ox+luB48jtuJUSGlcnnphGT7MLDo1A=
-goforj.dev/cache/driver/sqlcore v0.10.1/go.mod h1:rqcqzfVtivHSvBomXC4WlgYVfw7kt55PPpqIgbwhnJk=
+goforj.dev/cache/cachecore v0.10.2 h1:e7RQyS63VMbFzmBx7ev1UZVBXEUzJwWxHPEHYpx1ZFw=
+goforj.dev/cache/cachecore v0.10.2/go.mod h1:o/XV6YH5qZ+diy0dZS41OR7JCEAPXj8nvTEjh8vM8og=
+goforj.dev/cache/driver/sqlcore v0.10.2 h1:UcYJtr8Heqz6Yzhb2CAmdveZc1g/aD0f7Tf1kgjTM90=
+goforj.dev/cache/driver/sqlcore v0.10.2/go.mod h1:zGztICxgkmd2FIhEdDrXQZ7DMgX+liul+LXX0aGcK6w=
 golang.org/x/sync v0.22.0 h1:SZjpbeLmrCk4xhRSZFNZW5gFUeCeFgjekvI/+gfScek=
 golang.org/x/sync v0.22.0/go.mod h1:9xrNwdLfx4jkKbNva9FpL6vEN7evnE43NNNJQ2LF3+0=
 golang.org/x/text v0.41.0 h1:vz/seA0lnX87Othu2f/0L24RcgrXD9/YFTSuGjj3rH8=
