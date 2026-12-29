@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"goforj.dev/cache/cachecore"
+	"goforj.dev/cache/internal/counter"
 )
 
 var (
@@ -229,6 +230,15 @@ func (s *fileStore) LockRelease(_ context.Context, key string, owner []byte) (bo
 
 // Increment atomically adds delta while preserving the store's TTL contract.
 func (s *fileStore) Increment(_ context.Context, key string, delta int64, ttl time.Duration) (int64, error) {
+	return s.adjust(key, delta, ttl, false)
+}
+
+// Decrement atomically subtracts delta while preserving the store's TTL contract.
+func (s *fileStore) Decrement(_ context.Context, key string, delta int64, ttl time.Duration) (int64, error) {
+	return s.adjust(key, delta, ttl, true)
+}
+
+func (s *fileStore) adjust(key string, delta int64, ttl time.Duration, subtract bool) (int64, error) {
 	mu := s.mutationLock()
 	mu.Lock()
 	defer mu.Unlock()
@@ -242,16 +252,14 @@ func (s *fileStore) Increment(_ context.Context, key string, delta int64, ttl ti
 		}
 		current = n
 	}
-	next := current + delta
+	next, err := counter.Adjust(current, delta, subtract)
+	if err != nil {
+		return 0, err
+	}
 	if err := s.set(key, []byte(strconv.FormatInt(next, 10)), ttl); err != nil {
 		return 0, err
 	}
 	return next, nil
-}
-
-// Decrement atomically subtracts delta while preserving the store's TTL contract.
-func (s *fileStore) Decrement(ctx context.Context, key string, delta int64, ttl time.Duration) (int64, error) {
-	return s.Increment(ctx, key, -delta, ttl)
 }
 
 // Delete removes a key and treats an existing miss as success.
