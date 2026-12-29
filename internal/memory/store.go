@@ -13,6 +13,7 @@ import (
 
 	"github.com/patrickmn/go-cache"
 	"goforj.dev/cache/cachecore"
+	"goforj.dev/cache/internal/counter"
 )
 
 // DefaultTTL applies when a write omits its expiration.
@@ -118,6 +119,15 @@ func (s *Store) LockRelease(_ context.Context, key string, owner []byte) (bool, 
 
 // Increment atomically adds delta while preserving the store's TTL contract.
 func (s *Store) Increment(_ context.Context, key string, delta int64, ttl time.Duration) (int64, error) {
+	return s.adjust(key, delta, ttl, false)
+}
+
+// Decrement atomically subtracts delta while preserving the store's TTL contract.
+func (s *Store) Decrement(_ context.Context, key string, delta int64, ttl time.Duration) (int64, error) {
+	return s.adjust(key, delta, ttl, true)
+}
+
+func (s *Store) adjust(key string, delta int64, ttl time.Duration, subtract bool) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -125,17 +135,15 @@ func (s *Store) Increment(_ context.Context, key string, delta int64, ttl time.D
 	if err != nil {
 		return 0, err
 	}
-	next := current + delta
+	next, err := counter.Adjust(current, delta, subtract)
+	if err != nil {
+		return 0, err
+	}
 	if ttl <= 0 {
 		ttl = s.defaultTTL
 	}
 	s.cache.Set(key, []byte(strconv.FormatInt(next, 10)), ttl)
 	return next, nil
-}
-
-// Decrement atomically subtracts delta while preserving the store's TTL contract.
-func (s *Store) Decrement(ctx context.Context, key string, delta int64, ttl time.Duration) (int64, error) {
-	return s.Increment(ctx, key, -delta, ttl)
 }
 
 // Delete removes a key and treats an existing miss as success.
