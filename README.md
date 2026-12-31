@@ -128,6 +128,24 @@ func main() {
 
 <!-- quick-start-operations:embed:end -->
 
+### Cache a repository lookup
+
+If `repo.ByID` takes a context and an integer ID and returns `(User, error)`, bind it once. Go infers both types.
+
+```go
+userKey := func(id int) string { return fmt.Sprintf("user:%d", id) }
+users := store.Memoize(userKey, 5*time.Minute, repo.ByID)
+
+user, err := users.Load(ctx, 42)
+if err != nil {
+    return err
+}
+fmt.Println(user.Name)
+// Alice
+```
+
+After a successful write, call `users.Forget(ctx, 42)` and handle its error. The [runnable example](./examples/cache_memoize/main.go) counts loader calls before and after invalidation. Include tenant or other scope information in the key whenever it affects the result.
+
 ## Drivers
 
 Memory, file, and null are included in the root module. Install only the additional driver modules you use.
@@ -357,12 +375,12 @@ Pass context directly to operations such as `c.Get[int](ctx, key)` and `c.Delete
 | **Constructors** | [NewFileStore](#newfilestore) · [NewFileStoreWithConfig](#newfilestorewithconfig) · [NewMemory](#newmemory) · [NewMemoryStore](#newmemorystore) · [NewMemoryStoreWithConfig](#newmemorystorewithconfig) · [NewNullStore](#newnullstore) · [NewNullStoreWithConfig](#newnullstorewithconfig) |
 | **Core** | [Driver](#cache-driver) · [Inspector](#cache-inspector) · [NewCache](#newcache) · [NewCacheWithTTL](#newcachewithttl) · [Ready](#cache-ready) · [Store](#cache-store) |
 | **Driver Configs** | [Shared BaseConfig](#driver-configs-shared-baseconfig) · [DynamoDB Config](#driver-config-dynamocache) · [Memcached Config](#driver-config-memcachedcache) · [MySQL Config](#driver-config-mysqlcache) · [NATS Config](#driver-config-natscache) · [Postgres Config](#driver-config-postgrescache) · [Redis Config](#driver-config-rediscache) · [SQL Core Config](#driver-config-sqlcore) · [SQLite Config](#driver-config-sqlitecache) |
-| **Invalidation** | [Cache.Pull](#cache-pull) · [Delete](#cache-delete) · [DeleteMany](#cache-deletemany) · [Flush](#cache-flush) · [PullBytes](#cache-pullbytes) |
+| **Invalidation** | [Cache.Pull](#cache-pull) · [Delete](#cache-delete) · [DeleteMany](#cache-deletemany) · [Flush](#cache-flush) · [Forget](#lookup-forget) · [PullBytes](#cache-pullbytes) |
 | **Locking** | [Acquire](#lockhandle-acquire) · [Block](#lockhandle-block) · [Lock](#cache-lock) · [NewLockHandle](#cache-newlockhandle) · [Release](#lockhandle-release) · [TryLock](#cache-trylock) · [Unlock](#cache-unlock) |
 | **Memoization** | [NewMemoStore](#newmemostore) |
 | **Observability** | [OnCacheOp](#observerfunc-oncacheop) · [WithObserver](#cache-withobserver) |
 | **Rate Limiting** | [RateLimit](#cache-ratelimit) |
-| **Read Through** | [Cache.Remember](#cache-remember) · [Cache.RememberStale](#cache-rememberstale) · [RememberBytes](#cache-rememberbytes) · [RememberStaleBytes](#cache-rememberstalebytes) · [WithCoalescing](#cache-withcoalescing) |
+| **Read Through** | [Cache.Remember](#cache-remember) · [Cache.RememberStale](#cache-rememberstale) · [Load](#lookup-load) · [Memoize](#cache-memoize) · [RememberBytes](#cache-rememberbytes) · [RememberStaleBytes](#cache-rememberstalebytes) · [WithCoalescing](#cache-withcoalescing) |
 | **Reads** | [BatchGetBytes](#cache-batchgetbytes) · [Cache.Get](#cache-get) · [Cache.GetJSON](#cache-getjson) · [GetBytes](#cache-getbytes) · [GetString](#cache-getstring) · [ListPage](#listpage) |
 | **Refresh Ahead** | [Cache.RefreshAhead](#cache-refreshahead) · [Cache.RefreshAheadValueWithCodec](#cache-refreshaheadvaluewithcodec) · [RefreshAheadBytes](#cache-refreshaheadbytes) |
 | **Testing Helpers** | [AssertCalled](#fake-assertcalled) · [AssertNotCalled](#fake-assertnotcalled) · [AssertTotal](#fake-asserttotal) · [Cache](#fake-cache) · [Count](#fake-count) · [New](#new) · [Reset](#fake-reset) · [Total](#fake-total) |
@@ -745,6 +763,10 @@ _ = c.SetBytes(ctx, "a", []byte("1"), time.Minute)
 fmt.Println(c.Flush(ctx) == nil) // true
 ```
 
+### <a id="lookup-forget"></a>Forget
+
+Forget deletes the cached value. It does not cancel an in-flight load.
+
 ### <a id="pull"></a>Pull
 
 Pull reads a typed JSON value and then deletes its key. The operations are separate.
@@ -978,6 +1000,45 @@ profile, usedStale, err := c.RememberStale(ctx, "profile:42", time.Minute, 10*ti
 	return Profile{Name: "Ada"}, nil
 })
 fmt.Println(err == nil, usedStale, profile.Name) // true false Ada
+```
+
+### <a id="lookup-load"></a>Load
+
+Load returns the cached value or calls the loader on a miss. Loader errors are not cached.
+
+### <a id="cache-memoize"></a>Memoize
+
+Memoize binds a loader to a key function and a lifetime. Include every
+input that affects the result (such as a tenant ID) in the key. Values use
+the same codec and optional coalescing as Remember.
+
+```go
+ctx := context.Background()
+store := cache.NewMemory()
+key := func(id int) string { return fmt.Sprintf("user:%d", id) }
+calls := 0
+users := store.Memoize(key, time.Minute, func(ctx context.Context, id int) (string, error) {
+	calls++
+	return "Alice", nil
+})
+for range 2 {
+	name, err := users.Load(ctx, 42)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(name, calls)
+	// Alice 1
+	// Alice 1
+}
+if err := users.Forget(ctx, 42); err != nil {
+	panic(err)
+}
+name, err := users.Load(ctx, 42)
+if err != nil {
+	panic(err)
+}
+fmt.Println(name, calls)
+// Alice 2
 ```
 
 ### <a id="remember"></a>Remember
