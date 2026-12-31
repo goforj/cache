@@ -53,3 +53,41 @@ func TestMemoize(t *testing.T) {
 		t.Fatal(calls)
 	}
 }
+
+// TestLookupContext verifies the same context defaults for store and loader.
+func TestLookupContext(t *testing.T) {
+	store := NewMemory()
+	lookup := store.Memoize(func(s string) string { return s }, time.Minute, func(ctx context.Context, id string) (string, error) {
+		if ctx == nil {
+			return "", errors.New("loader received nil context")
+		}
+		return id, nil
+	})
+	if got, err := lookup.Load(nil, "a"); err != nil || got != "a" {
+		t.Fatal(got, err)
+	}
+}
+
+// TestLookupCallbacks checks missing callbacks on reads and invalidations.
+func TestLookupCallbacks(t *testing.T) {
+	store := NewMemory()
+	ctx := t.Context()
+	missing := store.Memoize[int, string](nil, time.Minute, nil)
+	if _, err := missing.Load(ctx, 1); !errors.Is(err, errLookupKey) {
+		t.Fatal(err)
+	}
+	if err := missing.Forget(ctx, 1); !errors.Is(err, errLookupKey) {
+		t.Fatal(err)
+	}
+	key := func(id string) string { return id }
+	cached := store.Memoize[string, int](key, time.Minute, nil)
+	if _, err := cached.Load(ctx, "a"); err == nil {
+		t.Fatal("missing loader on a cache miss")
+	}
+	if err := store.Set(ctx, "a", 42, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := cached.Load(ctx, "a"); err != nil || n != 42 {
+		t.Fatal(n, err)
+	}
+}

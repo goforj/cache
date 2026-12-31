@@ -2,6 +2,7 @@ package cache
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
@@ -53,9 +54,25 @@ func (c *Cache) Memoize[K, V any](key func(K) string, ttl time.Duration, load fu
 // Load returns the cached value or calls the loader on a miss. Loader errors are not cached.
 // @group Read Through
 func (l Lookup[K, V]) Load(ctx context.Context, id K) (V, error) {
-	return l.store.Remember(ctx, l.key(id), l.ttl, func() (V, error) { return l.load(ctx, id) })
+	if l.key == nil {
+		var zero V
+		return zero, errLookupKey
+	}
+	var load func(context.Context) (V, error)
+	if l.load != nil {
+		load = func(ctx context.Context) (V, error) { return l.load(ctx, id) }
+	}
+	return rememberValue(operationContext(ctx), l.store, l.key(id), l.ttl, load)
 }
 
 // Forget deletes the cached value. It does not cancel an in-flight load.
 // @group Invalidation
-func (l Lookup[K, V]) Forget(ctx context.Context, id K) error { return l.store.Delete(ctx, l.key(id)) }
+func (l Lookup[K, V]) Forget(ctx context.Context, id K) error {
+	if l.key == nil {
+		return errLookupKey
+	}
+	return l.store.Delete(ctx, l.key(id))
+}
+
+// errLookupKey reports a missing mapping before any store operation.
+var errLookupKey = errors.New("cache lookup requires a key function")
