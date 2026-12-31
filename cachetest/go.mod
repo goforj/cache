@@ -2,4 +2,4 @@ module goforj.dev/cache/cachetest
 
 go 1.24.4
 
-require goforj.dev/cache/cachecore v0.10.3
+require goforj.dev/cache/cachecore v0.11.0

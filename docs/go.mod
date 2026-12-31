@@ -8,14 +8,14 @@ require (
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/nats-io/nats.go v1.56.0
 	github.com/testcontainers/testcontainers-go v0.45.0
-	goforj.dev/cache v0.10.3
-	goforj.dev/cache/cachecore v0.10.3
-	goforj.dev/cache/driver/dynamocache v0.10.3
-	goforj.dev/cache/driver/memcachedcache v0.10.3
-	goforj.dev/cache/driver/natscache v0.10.3
-	goforj.dev/cache/driver/rediscache v0.10.3
-	goforj.dev/cache/driver/sqlcore v0.10.3
-	goforj.dev/cache/driver/sqlitecache v0.10.3
+	goforj.dev/cache v0.11.0
+	goforj.dev/cache/cachecore v0.11.0
+	goforj.dev/cache/driver/dynamocache v0.11.0
+	goforj.dev/cache/driver/memcachedcache v0.11.0
+	goforj.dev/cache/driver/natscache v0.11.0
+	goforj.dev/cache/driver/rediscache v0.11.0
+	goforj.dev/cache/driver/sqlcore v0.11.0
+	goforj.dev/cache/driver/sqlitecache v0.11.0
 )
 
 require (
