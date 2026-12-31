@@ -25,6 +25,7 @@
 <!-- goforj:navigation:start -->
 <p align="center">
   <a href="#quick-start">Quick Start</a> ·
+  <a href="#cache-a-repository-lookup">Typed lookups</a> ·
   <a href="#drivers">Drivers</a> ·
   <a href="#behavior-semantics">Behavior</a> ·
   <a href="#api-index">API</a>
@@ -77,6 +78,45 @@ func main() {
 
 <!-- quick-start:embed:end -->
 
+### Cache a repository lookup
+
+When several handlers need the same data, bind the key, lifetime, and loader once with [Memoize](#cache-memoize). Use the cache `c` from the quick start. If your repository has a method `ByID(context.Context, int) (User, error)`, Go infers the ID and result types from these functions.
+
+```go
+userKey := func(id int) string { return fmt.Sprintf("user:%d", id) }
+users := c.Memoize(userKey, 5*time.Minute, repo.ByID)
+```
+
+Suppose user 42 is Alice. Two reads within five minutes call the repository once.
+
+```go
+for range 2 {
+	user, err := users.Load(ctx, 42)
+	if err != nil {
+		return err
+	}
+	fmt.Println(user.Name)
+	// Alice
+	// Alice
+}
+```
+
+After saving the new name Alicia in the repository, invalidate the entry by ID. The next read uses the same key and loads the updated record.
+
+```go
+if err := users.Forget(ctx, 42); err != nil {
+	return err
+}
+user, err := users.Load(ctx, 42)
+if err != nil {
+	return err
+}
+fmt.Println(user.Name)
+// Alicia
+```
+
+Include the tenant in the key if IDs are unique only within a tenant. Loader errors aren't cached. The [runnable example](./examples/cache_memoize/main.go) counts repository calls before and after invalidation.
+
 ### Get, Set, and Delete
 
 <!-- quick-start-operations:embed:start -->
@@ -127,24 +167,6 @@ func main() {
 ```
 
 <!-- quick-start-operations:embed:end -->
-
-### Cache a repository lookup
-
-If `repo.ByID` takes a context and an integer ID and returns `(User, error)`, bind it once. Go infers both types.
-
-```go
-userKey := func(id int) string { return fmt.Sprintf("user:%d", id) }
-users := store.Memoize(userKey, 5*time.Minute, repo.ByID)
-
-user, err := users.Load(ctx, 42)
-if err != nil {
-    return err
-}
-fmt.Println(user.Name)
-// Alice
-```
-
-After a successful write, call `users.Forget(ctx, 42)` and handle its error. The [runnable example](./examples/cache_memoize/main.go) counts loader calls before and after invalidation. Include tenant or other scope information in the key whenever it affects the result.
 
 ## Drivers
 
