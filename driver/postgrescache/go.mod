@@ -4,8 +4,8 @@ go 1.25.0
 
 require (
 	github.com/jackc/pgx/v5 v5.14.0
-	goforj.dev/cache/cachecore v0.11.0
-	goforj.dev/cache/driver/sqlcore v0.11.0
+	goforj.dev/cache/cachecore v0.11.1
+	goforj.dev/cache/driver/sqlcore v0.11.1
 )
 
 require (
