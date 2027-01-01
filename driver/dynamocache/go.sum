@@ -30,5 +30,5 @@ github.com/aws/aws-sdk-go-v2/service/sts v1.54.0 h1:DU77JKbCAMbgk/02a25f+TNk+t6P
 github.com/aws/aws-sdk-go-v2/service/sts v1.54.0/go.mod h1:3skcGfglqLhKpz95YNfXrpAZAFZz8OYkj/MH5JxDxkI=
 github.com/aws/smithy-go v1.28.11 h1:2aArhkXe0dFld6IFMlaVy47SbSdU/ZGbDaE7X2DjZkI=
 github.com/aws/smithy-go v1.28.11/go.mod h1:YE2RhdIuDbA5E5bTdciG9KrW3+TiEONeUWCqxX9i1Fc=
-goforj.dev/cache/cachecore v0.11.0 h1:Yxwe2jIPJND6pkaH2P7LcnnKAwcskzL8rGR+G7Y+zes=
-goforj.dev/cache/cachecore v0.11.0/go.mod h1:o/XV6YH5qZ+diy0dZS41OR7JCEAPXj8nvTEjh8vM8og=
+goforj.dev/cache/cachecore v0.11.1 h1:/o68crJbMLs8Gg+6XQimEFHrpnPehhbhRDIBDiKpin0=
+goforj.dev/cache/cachecore v0.11.1/go.mod h1:o/XV6YH5qZ+diy0dZS41OR7JCEAPXj8nvTEjh8vM8og=
